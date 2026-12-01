@@ -113,6 +113,10 @@ export class SpotifyPlayerEngine implements IPlayerEngine {
     return this.requirePlayer().previousTrack();
   }
 
+  getCurrentState() {
+    return this.requirePlayer().getCurrentState();
+  }
+
   seek(positionSeconds: number) {
     return this.requirePlayer().seek(Math.max(positionSeconds, 0) * 1000);
   }

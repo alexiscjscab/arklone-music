@@ -66,6 +66,7 @@ interface SpotifyState {
   togglePlayback: () => Promise<void>;
   playNext: () => Promise<void>;
   playPrevious: () => Promise<void>;
+  syncPlaybackState: () => Promise<void>;
   seek: (positionSeconds: number) => Promise<void>;
   setVolume: (volume: number) => Promise<void>;
   clearSpotifyError: () => void;
@@ -428,6 +429,23 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       await playerEngine.previousTrack();
     } catch (error) {
       set({ playbackError: getUserFacingError(error) });
+    }
+  },
+  syncPlaybackState: async () => {
+    const engine = playerEngine;
+    if (!engine) {
+      return;
+    }
+
+    try {
+      const playbackState = await engine.getCurrentState();
+      if (playerEngine === engine) {
+        set({ playbackState });
+      }
+    } catch (error) {
+      if (playerEngine === engine) {
+        set({ playbackError: getUserFacingError(error) });
+      }
     }
   },
   seek: async (positionSeconds) => {

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -401,10 +402,35 @@ export function PlayerBar() {
   const toggleSpotifyPlayback = useSpotifyStore((state) => state.togglePlayback);
   const playSpotifyNext = useSpotifyStore((state) => state.playNext);
   const playSpotifyPrevious = useSpotifyStore((state) => state.playPrevious);
+  const syncSpotifyPlaybackState = useSpotifyStore((state) => state.syncPlaybackState);
   const seekSpotify = useSpotifyStore((state) => state.seek);
   const setSpotifyVolume = useSpotifyStore((state) => state.setVolume);
   const spotifyTrack = spotifyPlaybackState?.track_window.current_track;
   const isSpotify = activeSource === 'spotify';
+
+  useEffect(() => {
+    if (!isSpotify) {
+      return;
+    }
+
+    let isSyncing = false;
+    const syncPlaybackState = () => {
+      if (isSyncing) {
+        return;
+      }
+
+      isSyncing = true;
+      void syncSpotifyPlaybackState().finally(() => {
+        isSyncing = false;
+      });
+    };
+
+    syncPlaybackState();
+    const intervalId = window.setInterval(syncPlaybackState, 500);
+
+    return () => window.clearInterval(intervalId);
+  }, [isSpotify, syncSpotifyPlaybackState]);
+
   const currentTrackName = isSpotify ? spotifyTrack?.name : localTrack?.title;
   const currentTrackArtist = isSpotify
     ? spotifyTrack?.artists.map(({ name }) => name).join(', ')

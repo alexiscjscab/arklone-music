@@ -18,6 +18,7 @@ export interface SpotifySdkPlayer {
   togglePlay(): Promise<void>;
   nextTrack(): Promise<void>;
   previousTrack(): Promise<void>;
+  getCurrentState(): Promise<SpotifyPlaybackState | null>;
   seek(positionMs: number): Promise<void>;
   setVolume(volume: number): Promise<void>;
   activateElement(): Promise<void>;
