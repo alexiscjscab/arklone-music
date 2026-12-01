@@ -3,6 +3,8 @@
 Reproductor web para escuchar música local y explorar/reproducir contenido de Spotify desde una misma interfaz. Cada fuente conserva su propio motor de reproducción: la aplicación no mezcla audio local con Spotify en una misma cola.
 
 > **Versión:** 0.1.0 · **Estado:** primera versión preparada para despliegue manual.
+>
+> **Demo:** [arklone-music.vercel.app](https://arklone-music.vercel.app/)
 
 ## Contenidos
 
@@ -256,7 +258,7 @@ ARKLONE MUSIC es una SPA estática; para esta versión no necesita backend.
 2. Configura `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno de Vercel.
 3. Tras obtener la URL asignada por Vercel, configura opcionalmente `VITE_SPOTIFY_REDIRECT_URI` con `https://<dominio>/spotify`.
 4. Añade exactamente ese mismo URI en Spotify Developer Dashboard.
-5. Asegúrate de que el hosting tenga fallback SPA a `index.html`, para que funcionen rutas directas como `/spotify`, `/library` y `/playlists`.
+5. En Vercel, [vercel.json](vercel.json) reescribe las rutas de la SPA a `index.html`, para que funcionen rutas directas como `/spotify`, `/library` y `/playlists`.
 6. Despliega de nuevo si cambias variables de entorno: Vite las incorpora durante el build.
 7. Revisa en Spotify Developer Dashboard el modo de acceso, los usuarios permitidos y los requisitos vigentes antes de compartir la aplicación.
 
