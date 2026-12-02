@@ -1,9 +1,12 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackSourceStore } from '../../core/player/playbackSourceStore';
+import { useLocalPlayerStore } from '../../features/local-library/store/localPlayerStore';
 import { useSpotifyStore } from '../../features/spotify/store/spotifyStore';
 import type { SpotifyPlaybackState, SpotifyTrack } from '../../features/spotify/types';
 import { PlayerBar } from './PlayerBar';
+
+const originalSetLocalVolume = useLocalPlayerStore.getState().setVolume;
 
 const playingState: SpotifyPlaybackState = {
   paused: false,
@@ -123,6 +126,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   usePlaybackSourceStore.setState({ activeSource: null });
+  useLocalPlayerStore.setState({ volume: 0.8, setVolume: originalSetLocalVolume });
   useSpotifyStore.setState({
     playbackState: null,
     playbackQueue: [],
@@ -198,5 +202,24 @@ describe('PlayerBar Spotify progress', () => {
     });
 
     expect(reorderPlaybackQueue).toHaveBeenCalledWith(2, 3);
+  });
+
+  it('mutes and restores the previous volume from the speaker button', async () => {
+    const setVolume = vi.fn((volume: number) => {
+      useLocalPlayerStore.setState({ volume });
+    });
+    usePlaybackSourceStore.setState({ activeSource: 'local' });
+    useLocalPlayerStore.setState({ volume: 0.4, setVolume });
+    render(<PlayerBar />);
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Silenciar' }).click();
+    });
+    expect(setVolume).toHaveBeenLastCalledWith(0);
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Activar sonido' }).click();
+    });
+    expect(setVolume).toHaveBeenLastCalledWith(0.4);
   });
 });

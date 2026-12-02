@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -11,6 +11,7 @@ import {
   Repeat2,
   Shuffle,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import styled, { keyframes } from 'styled-components';
 import { usePlaybackSourceStore } from '../../core/player/playbackSourceStore';
@@ -471,6 +472,25 @@ const Utilities = styled.div`
   }
 `;
 
+const VolumeButton = styled.button`
+  width: 30px;
+  height: 30px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: #ffffff;
+    background: rgba(139, 92, 246, 0.16);
+  }
+`;
+
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds)) {
     return '0:00';
@@ -483,6 +503,7 @@ function formatTime(seconds: number) {
 
 export function PlayerBar() {
   const [isQueueOpen, setIsQueueOpen] = useState(false);
+  const lastNonZeroVolume = useRef({ local: 0.8, spotify: 0.8 });
   const activeSource = usePlaybackSourceStore((state) => state.activeSource);
   const currentTrackId = useLocalPlayerStore((state) => state.currentTrackId);
   const localTracks = useLocalLibraryStore((state) => state.tracks);
@@ -607,6 +628,12 @@ export function PlayerBar() {
   const error = isSpotify ? spotifyPlaybackError : localError;
   const progress = duration > 0 ? Math.min((currentTime / duration) * 100, 100) : 0;
 
+  useEffect(() => {
+    if (volume > 0) {
+      lastNonZeroVolume.current[isSpotify ? 'spotify' : 'local'] = volume;
+    }
+  }, [isSpotify, volume]);
+
   function togglePlayback() {
     if (isSpotify) {
       void toggleSpotifyPlayback();
@@ -640,11 +667,20 @@ export function PlayerBar() {
   }
 
   function setVolume(value: number) {
+    if (value > 0) {
+      lastNonZeroVolume.current[isSpotify ? 'spotify' : 'local'] = value;
+    }
+
     if (isSpotify) {
       void setSpotifyVolume(value);
     } else {
       setLocalVolume(value);
     }
+  }
+
+  function toggleMute() {
+    const source = isSpotify ? 'spotify' : 'local';
+    setVolume(volume === 0 ? lastNonZeroVolume.current[source] : 0);
   }
 
   return (
@@ -755,7 +791,16 @@ export function PlayerBar() {
       </ProgressRow>
 
       <Utilities>
-        <Volume2 size={17} aria-hidden="true" />
+        <VolumeButton
+          type="button"
+          aria-label={volume === 0 ? 'Activar sonido' : 'Silenciar'}
+          aria-pressed={volume === 0}
+          onClick={toggleMute}
+        >
+          {volume === 0
+            ? <VolumeX size={17} aria-hidden="true" />
+            : <Volume2 size={17} aria-hidden="true" />}
+        </VolumeButton>
         <Range
           type="range"
           min={0}

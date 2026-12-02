@@ -225,18 +225,28 @@ export async function searchSpotifyCatalog(query: string, path?: string) {
     limit: '5',
   });
   const endpoint = path ?? `/v1/search?${parameters.toString()}`;
+  type SearchPage<T> = SpotifyPage<T | null>;
   const results = await spotifyGet<{
-    tracks: SpotifyPage<SpotifySearchResults['tracks']['items'][number] | null>;
-    albums: SpotifyPage<SpotifySearchResults['albums']['items'][number] | null>;
-    artists: SpotifyPage<SpotifySearchResults['artists']['items'][number] | null>;
-    playlists: SpotifyPage<SpotifySearchResults['playlists']['items'][number] | null>;
+    tracks?: SearchPage<SpotifySearchResults['tracks']['items'][number]>;
+    albums?: SearchPage<SpotifySearchResults['albums']['items'][number]>;
+    artists?: SearchPage<SpotifySearchResults['artists']['items'][number]>;
+    playlists?: SearchPage<SpotifySearchResults['playlists']['items'][number]>;
   }>(endpoint);
+  const emptyPage = <T,>(): SpotifyPage<T> => ({ items: [], next: null, total: 0 });
 
   return {
-    tracks: filterNullPageItems(results.tracks),
-    albums: filterNullPageItems(results.albums),
-    artists: filterNullPageItems(results.artists),
-    playlists: filterNullPageItems(results.playlists),
+    tracks: results.tracks
+      ? filterNullPageItems(results.tracks)
+      : emptyPage<SpotifySearchResults['tracks']['items'][number]>(),
+    albums: results.albums
+      ? filterNullPageItems(results.albums)
+      : emptyPage<SpotifySearchResults['albums']['items'][number]>(),
+    artists: results.artists
+      ? filterNullPageItems(results.artists)
+      : emptyPage<SpotifySearchResults['artists']['items'][number]>(),
+    playlists: results.playlists
+      ? filterNullPageItems(results.playlists)
+      : emptyPage<SpotifySearchResults['playlists']['items'][number]>(),
   };
 }
 

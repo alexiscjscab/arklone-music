@@ -127,4 +127,29 @@ describe('Spotify library and playlist API', () => {
     expect(searchUrl.searchParams.get('q')).toBe('test');
     expect(searchUrl.searchParams.get('limit')).toBe('5');
   });
+
+  it('accepts Spotify track-only pagination responses', async () => {
+    const track = {
+      id: 'track-id',
+      uri: 'spotify:track:track-id',
+      name: 'Canción paginada',
+      duration_ms: 180_000,
+      artists: [],
+      album: { id: 'album-id', name: 'Álbum', uri: 'spotify:album:album-id', images: [], artists: [] },
+    };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      tracks: { items: [track], next: null, total: 381, offset: 10, limit: 5 },
+    }), { status: 200 }));
+
+    const results = await searchSpotifyCatalog(
+      '',
+      '/v1/search?offset=10&limit=5&query=flemita&type=track',
+    );
+
+    expect(results.tracks.items).toEqual([track]);
+    expect(results.tracks.total).toBe(381);
+    expect(results.albums.items).toEqual([]);
+    expect(results.artists.items).toEqual([]);
+    expect(results.playlists.items).toEqual([]);
+  });
 });
