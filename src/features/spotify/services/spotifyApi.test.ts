@@ -12,6 +12,7 @@ import {
   createSpotifyPlaylist,
   removeLibraryItem,
   saveLibraryItem,
+  searchSpotifyCatalog,
   startSpotifyPlayback,
 } from './spotifyApi';
 
@@ -86,5 +87,26 @@ describe('Spotify library and playlist API', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
       uris: ['spotify:track:first', 'spotify:track:next'],
     });
+  });
+
+  it('filters null items returned in Spotify search categories', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      tracks: { items: [null], next: null, total: 1 },
+      albums: { items: [null], next: null, total: 1 },
+      artists: { items: [null], next: null, total: 1 },
+      playlists: {
+        items: [null, createdPlaylist],
+        next: null,
+        total: 2,
+      },
+    }), { status: 200 }));
+
+    const results = await searchSpotifyCatalog('test');
+
+    expect(results.tracks.items).toEqual([]);
+    expect(results.albums.items).toEqual([]);
+    expect(results.artists.items).toEqual([]);
+    expect(results.playlists.items).toEqual([createdPlaylist]);
+    expect(results.playlists.total).toBe(2);
   });
 });

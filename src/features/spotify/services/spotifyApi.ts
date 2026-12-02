@@ -14,6 +14,13 @@ import type {
 
 const API_ORIGIN = 'https://api.spotify.com';
 
+function filterNullPageItems<T>(page: SpotifyPage<T | null>): SpotifyPage<T> {
+  return {
+    ...page,
+    items: page.items.filter((item): item is T => item !== null),
+  };
+}
+
 export class SpotifyApiError extends Error {
   constructor(
     message: string,
@@ -135,38 +142,54 @@ export function getCurrentProfile() {
   return spotifyGet<SpotifyProfile>('/v1/me');
 }
 
-export function getCurrentPlaylists(path = '/v1/me/playlists?limit=20&offset=0') {
-  return spotifyGet<SpotifyPage<SpotifyPlaylist>>(path);
+export async function getCurrentPlaylists(path = '/v1/me/playlists?limit=20&offset=0') {
+  const page = await spotifyGet<SpotifyPage<SpotifyPlaylist | null>>(path);
+  return filterNullPageItems(page);
 }
 
-export function getPlaylistItems(playlistId: string, path?: string) {
+export async function getPlaylistItems(playlistId: string, path?: string) {
   const endpoint = path
     ?? `/v1/playlists/${encodeURIComponent(playlistId)}/items?limit=50`;
-  return spotifyGet<SpotifyPage<SpotifyPlaylistItem>>(endpoint);
+  const page = await spotifyGet<SpotifyPage<SpotifyPlaylistItem | null>>(endpoint);
+  return filterNullPageItems(page);
 }
 
-export function getAlbumTracks(albumId: string, path?: string) {
+export async function getAlbumTracks(albumId: string, path?: string) {
   const endpoint = path
     ?? `/v1/albums/${encodeURIComponent(albumId)}/tracks?limit=50`;
-  return spotifyGet<SpotifyPage<SpotifyAlbumTrack>>(endpoint);
+  const page = await spotifyGet<SpotifyPage<SpotifyAlbumTrack | null>>(endpoint);
+  return filterNullPageItems(page);
 }
 
-export function getArtistAlbums(artistId: string, path?: string) {
+export async function getArtistAlbums(artistId: string, path?: string) {
   const endpoint = path
     ?? `/v1/artists/${encodeURIComponent(artistId)}/albums?include_groups=album%2Csingle&limit=10`;
-  return spotifyGet<SpotifyPage<SpotifyAlbum>>(endpoint);
+  const page = await spotifyGet<SpotifyPage<SpotifyAlbum | null>>(endpoint);
+  return filterNullPageItems(page);
 }
 
-export function getSavedAlbums() {
-  return spotifyGet<SpotifyPage<SpotifySavedAlbum>>('/v1/me/albums?limit=20');
+export async function getSavedAlbums() {
+  const page = await spotifyGet<SpotifyPage<SpotifySavedAlbum | null>>('/v1/me/albums?limit=20');
+  const nonNullPage = filterNullPageItems(page);
+  return {
+    ...nonNullPage,
+    items: nonNullPage.items.filter((item) => item.album !== null),
+  };
 }
 
-export function getSavedTracks(path = '/v1/me/tracks?limit=20') {
-  return spotifyGet<SpotifyPage<SpotifySavedTrack>>(path);
+export async function getSavedTracks(path = '/v1/me/tracks?limit=20') {
+  const page = await spotifyGet<SpotifyPage<SpotifySavedTrack | null>>(path);
+  return filterNullPageItems(page);
 }
 
-export function getFollowedArtists() {
-  return spotifyGet<SpotifyFollowingArtists>('/v1/me/following?type=artist&limit=20');
+export async function getFollowedArtists() {
+  const response = await spotifyGet<SpotifyFollowingArtists & {
+    artists: SpotifyFollowingArtists['artists'] & { items: (SpotifyFollowingArtists['artists']['items'][number] | null)[] };
+  }>('/v1/me/following?type=artist&limit=20');
+  return {
+    ...response,
+    artists: filterNullPageItems(response.artists),
+  };
 }
 
 export function checkLibraryItems(uris: string[]) {
@@ -195,13 +218,25 @@ export function addSpotifyPlaylistItems(playlistId: string, uris: string[]) {
   );
 }
 
-export function searchSpotifyCatalog(query: string) {
+export async function searchSpotifyCatalog(query: string) {
   const parameters = new URLSearchParams({
     q: query,
     type: 'track,album,artist,playlist',
     limit: '5',
   });
-  return spotifyGet<SpotifySearchResults>(`/v1/search?${parameters.toString()}`);
+  const results = await spotifyGet<{
+    tracks: SpotifyPage<SpotifySearchResults['tracks']['items'][number] | null>;
+    albums: SpotifyPage<SpotifySearchResults['albums']['items'][number] | null>;
+    artists: SpotifyPage<SpotifySearchResults['artists']['items'][number] | null>;
+    playlists: SpotifyPage<SpotifySearchResults['playlists']['items'][number] | null>;
+  }>(`/v1/search?${parameters.toString()}`);
+
+  return {
+    tracks: filterNullPageItems(results.tracks),
+    albums: filterNullPageItems(results.albums),
+    artists: filterNullPageItems(results.artists),
+    playlists: filterNullPageItems(results.playlists),
+  };
 }
 
 export function startSpotifyPlayback(trackUris: string[], deviceId: string) {
