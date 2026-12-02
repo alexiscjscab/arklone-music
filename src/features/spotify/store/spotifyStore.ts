@@ -702,12 +702,13 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     const currentIndex = state.playbackQueueIndex;
     const currentTrack = state.playbackQueue[currentIndex];
     const deviceId = state.deviceId;
+    const engine = playerEngine;
 
     if (state.isReorderingQueue) {
       return;
     }
 
-    if (!currentTrack || !deviceId) {
+    if (!currentTrack || !deviceId || !engine) {
       set({ playbackError: 'No se pudo actualizar la cola de Spotify porque el reproductor no está disponible.' });
       return;
     }
@@ -725,12 +726,25 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     const queue = [...state.playbackQueue];
     const [movedTrack] = queue.splice(fromIndex, 1);
     queue.splice(toIndex, 0, movedTrack);
+    const shouldResumePlayback = state.playbackState?.paused !== true;
     set({ playbackQueue: queue, isReorderingQueue: true, playbackError: null });
 
     try {
-      await startQueueAt(currentIndex, state.playbackState?.position ?? 0);
+      await startQueueAt(currentIndex, state.playbackState?.position ?? 0, false);
     } catch (error) {
       set({ playbackQueue: state.playbackQueue, playbackError: getUserFacingError(error) });
+      set({ isReorderingQueue: false });
+      return;
+    }
+
+    try {
+      if (shouldResumePlayback) {
+        await engine.play();
+      } else {
+        await engine.pause();
+      }
+    } catch (error) {
+      set({ playbackError: getUserFacingError(error) });
     } finally {
       set({ isReorderingQueue: false });
     }
@@ -780,9 +794,14 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     }
 
     try {
-      const { playbackQueueIndex, playbackState } = get();
-      if (playbackQueueIndex > 0 && (playbackState?.position ?? 0) <= 3000) {
-        await startQueueAt(playbackQueueIndex - 1);
+      const { playbackQueue, playbackQueueIndex, playbackState } = get();
+      if (playbackQueue.length > 0) {
+        const targetIndex = (playbackState?.position ?? 0) > 3000
+          ? playbackQueueIndex
+          : playbackQueueIndex - 1;
+        if (targetIndex >= 0) {
+          await startQueueAt(targetIndex);
+        }
       } else {
         await playerEngine.previousTrack();
       }
