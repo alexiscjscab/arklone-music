@@ -565,12 +565,21 @@ const SpotifyExternalLink = styled.a`
 `;
 
 const LoadMoreButton = styled.button`
+  width: 100%;
   min-height: 38px;
-  border: 1px solid rgba(177, 181, 216, 0.1);
+  margin-top: 12px;
+  border: 1px solid rgba(139, 92, 246, 0.32);
   border-radius: 10px;
-  color: #aeb1bf;
-  background: rgba(255, 255, 255, 0.025);
+  color: #ded5ff;
+  background: rgba(139, 92, 246, 0.09);
   font-size: 0.8rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    border-color: rgba(139, 92, 246, 0.6);
+    background: rgba(139, 92, 246, 0.16);
+  }
 
   &:disabled {
     cursor: wait;
@@ -816,6 +825,18 @@ export function SpotifyPage() {
   }
 
   const currentTrack = playbackState?.track_window.current_track;
+  const searchTracksPage = searchResults?.tracks;
+  const nextSearchOffset = searchTracksPage
+    ? searchTracksPage.offset !== undefined
+      ? searchTracksPage.offset + (searchTracksPage.limit ?? 5)
+      : searchTracksPage.items.length
+    : 0;
+  const hasMoreSearchTracks = Boolean(searchTracksPage?.next)
+    || Boolean(
+      searchTracksPage
+      && searchTracksPage.total > searchTracksPage.items.length
+      && nextSearchOffset < 1000,
+    );
 
   return (
     <Page>
@@ -992,7 +1013,7 @@ export function SpotifyPage() {
                     ))}
                   </ItemList>
                 ) : <EmptyMessage>No se encontraron canciones.</EmptyMessage>}
-                {searchResults.tracks.next && (
+                {hasMoreSearchTracks && (
                   <LoadMoreButton
                     type="button"
                     disabled={isSearching || isLoadingMoreSearchTracks}

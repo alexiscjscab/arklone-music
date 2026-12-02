@@ -70,6 +70,8 @@ export interface SpotifyPage<T> {
   items: T[];
   next: string | null;
   total: number;
+  limit?: number;
+  offset?: number;
 }
 
 export interface SpotifySearchResults {

@@ -170,6 +170,52 @@ describe('Spotify playback queue behavior', () => {
     expect(useSpotifyStore.getState().playbackQueue).toEqual([]);
   });
 
+  it('uses the result count to paginate when Spotify omits the next link', async () => {
+    const firstTrack = makeTrack('first');
+    const nextTrack = makeTrack('next');
+    const emptyPage = { items: [], next: null, total: 0 };
+    const currentResults: SpotifySearchResults = {
+      tracks: {
+        items: [firstTrack],
+        next: null,
+        total: 381,
+        limit: 5,
+        offset: 0,
+      },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    };
+    const nextResults: SpotifySearchResults = {
+      tracks: {
+        items: [nextTrack],
+        next: null,
+        total: 381,
+        limit: 5,
+        offset: 5,
+      },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    };
+    vi.mocked(searchSpotifyCatalog).mockResolvedValue(nextResults);
+    useSpotifyStore.setState({
+      searchResults: currentResults,
+      searchResultsQuery: 'flemita',
+    });
+
+    await useSpotifyStore.getState().loadMoreSearchTracks();
+
+    expect(searchSpotifyCatalog).toHaveBeenCalledWith(
+      '',
+      '/v1/search?q=flemita&type=track&limit=5&offset=5',
+    );
+    expect(useSpotifyStore.getState().searchResults?.tracks.items).toEqual([
+      firstTrack,
+      nextTrack,
+    ]);
+  });
+
   it('extends the active queue when more tracks come from its search', async () => {
     const firstTrack = makeTrack('first');
     const nextTrack = makeTrack('next');

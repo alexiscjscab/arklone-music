@@ -129,6 +129,28 @@ function getUserFacingError(error: unknown) {
   return error instanceof Error ? error.message : 'Ocurrió un error inesperado al conectar con Spotify.';
 }
 
+function getNextSearchTracksPath(query: string | null, results: SpotifySearchResults) {
+  const page = results.tracks;
+  if (page.next) {
+    return getPathFromNext(page.next);
+  }
+
+  const nextOffset = page.offset !== undefined
+    ? page.offset + (page.limit ?? 5)
+    : page.items.length;
+  if (!query || nextOffset >= page.total || nextOffset >= 1000) {
+    return null;
+  }
+
+  const parameters = new URLSearchParams({
+    q: query,
+    type: 'track',
+    limit: String(page.limit ?? 5),
+    offset: String(nextOffset),
+  });
+  return `/v1/search?${parameters.toString()}`;
+}
+
 function getFavoriteStatuses(
   playlists: SpotifyPlaylist[],
   savedTracks: SpotifyTrack[],
@@ -504,17 +526,21 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     }
   },
   loadMoreSearchTracks: async () => {
-    const results = get().searchResults;
-    const next = results?.tracks.next;
-    if (!results || !next || get().isLoadingMoreSearchTracks) {
+    const state = get();
+    const results = state.searchResults;
+    const nextPath = results
+      ? getNextSearchTracksPath(state.searchResultsQuery, results)
+      : null;
+    if (!results || !nextPath || get().isLoadingMoreSearchTracks) {
       return;
     }
 
     const requestId = searchRequestId;
+    const next = results.tracks.next;
     set({ isLoadingMoreSearchTracks: true, spotifyError: null });
 
     try {
-      const page = await searchSpotifyCatalog('', getPathFromNext(next));
+      const page = await searchSpotifyCatalog('', nextPath);
       if (requestId !== searchRequestId) {
         return;
       }
