@@ -1,5 +1,4 @@
 import {
-  Heart,
   House,
   Library,
   ListMusic,
@@ -148,15 +147,6 @@ const Label = styled.span`
   }
 `;
 
-const Footer = styled.div`
-  margin-top: auto;
-  padding: 18px;
-
-  @media (max-width: 860px), (max-width: 600px) {
-    display: none;
-  }
-`;
-
 export function Sidebar() {
   return (
     <Aside aria-label="Navegación principal">
@@ -172,9 +162,6 @@ export function Sidebar() {
           </NavItem>
         ))}
       </Nav>
-      <Footer>
-        <Heart size={16} aria-hidden="true" />
-      </Footer>
     </Aside>
   );
 }

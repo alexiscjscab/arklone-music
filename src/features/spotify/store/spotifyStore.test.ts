@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackSourceStore } from '../../../core/player/playbackSourceStore';
 import { useSpotifyStore } from './spotifyStore';
-import { getPathFromNext, searchSpotifyCatalog, startSpotifyPlayback } from '../services/spotifyApi';
+import {
+  getPathFromNext,
+  getSavedTracks,
+  removeLibraryItem,
+  saveLibraryItem,
+  searchSpotifyCatalog,
+  startSpotifyPlayback,
+} from '../services/spotifyApi';
 import type { SpotifySearchResults, SpotifyTrack } from '../types';
 
 const { playerMock } = vi.hoisted(() => {
@@ -136,6 +143,36 @@ beforeEach(() => {
 });
 
 describe('Spotify playback queue behavior', () => {
+  it('keeps the complete saved-track total from Spotify', async () => {
+    const track = makeTrack('favorite');
+    vi.mocked(getSavedTracks).mockResolvedValueOnce({
+      items: [{ added_at: '2026-01-01T00:00:00Z', track }],
+      next: 'https://api.spotify.com/v1/me/tracks?offset=20',
+      total: 47,
+    });
+
+    await initializePlayer();
+
+    expect(useSpotifyStore.getState().savedTracksTotal).toBe(47);
+    expect(useSpotifyStore.getState().savedTracks).toEqual([track]);
+  });
+
+  it('updates the complete saved-track total when favoriting and unfavoriting', async () => {
+    const track = makeTrack('favorite');
+    useSpotifyStore.setState({
+      savedTracksTotal: 7,
+      favoriteStatuses: { [track.uri]: false },
+    });
+
+    await useSpotifyStore.getState().toggleFavorite(track.uri, track);
+    expect(saveLibraryItem).toHaveBeenCalledWith(track.uri);
+    expect(useSpotifyStore.getState().savedTracksTotal).toBe(8);
+
+    await useSpotifyStore.getState().toggleFavorite(track.uri, track);
+    expect(removeLibraryItem).toHaveBeenCalledWith(track.uri);
+    expect(useSpotifyStore.getState().savedTracksTotal).toBe(7);
+  });
+
   it('loads more search tracks and appends the next page without duplicates', async () => {
     const firstTrack = makeTrack('first');
     const nextTrack = makeTrack('next');

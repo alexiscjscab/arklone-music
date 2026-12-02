@@ -3,10 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackSourceStore } from '../../core/player/playbackSourceStore';
 import { useLocalPlayerStore } from '../../features/local-library/store/localPlayerStore';
 import { useSpotifyStore } from '../../features/spotify/store/spotifyStore';
-import type { SpotifyPlaybackState, SpotifyTrack } from '../../features/spotify/types';
+import type {
+  SpotifyLibraryItem,
+  SpotifyPlaybackState,
+  SpotifyTrack,
+} from '../../features/spotify/types';
 import { PlayerBar } from './PlayerBar';
 
 const originalSetLocalVolume = useLocalPlayerStore.getState().setVolume;
+const originalToggleFavorite = useSpotifyStore.getState().toggleFavorite;
 
 const playingState: SpotifyPlaybackState = {
   paused: false,
@@ -132,6 +137,8 @@ afterEach(() => {
     playbackQueue: [],
     playbackQueueIndex: 0,
     playbackQueueWindowEnd: 0,
+    favoriteStatuses: {},
+    toggleFavorite: originalToggleFavorite,
   });
   vi.useRealTimers();
 });
@@ -221,5 +228,29 @@ describe('PlayerBar Spotify progress', () => {
       screen.getByRole('button', { name: 'Activar sonido' }).click();
     });
     expect(setVolume).toHaveBeenLastCalledWith(0.4);
+  });
+
+  it('lets the user favorite and unfavorite the current Spotify track', async () => {
+    const track = fullQueue[1];
+    const toggleFavorite = vi.fn(async (_uri: string, _item: SpotifyLibraryItem) => {});
+    useSpotifyStore.setState({
+      playbackQueue: fullQueue,
+      favoriteStatuses: { [track.uri]: false },
+      toggleFavorite,
+    });
+    render(<PlayerBar />);
+
+    await act(async () => {
+      screen.getByRole('button', { name: `Agregar a favoritos: ${track.name}` }).click();
+    });
+    expect(toggleFavorite).toHaveBeenCalledWith(track.uri, track);
+
+    await act(async () => {
+      useSpotifyStore.setState({ favoriteStatuses: { [track.uri]: true } });
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: `Quitar de favoritos: ${track.name}` }).click();
+    });
+    expect(toggleFavorite).toHaveBeenLastCalledWith(track.uri, track);
   });
 });

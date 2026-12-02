@@ -54,6 +54,7 @@ interface SpotifyState {
   playlists: SpotifyPlaylist[];
   playlistsNext: string | null;
   savedTracks: SpotifyTrack[];
+  savedTracksTotal: number;
   savedTracksNext: string | null;
   savedAlbums: SpotifyAlbum[];
   followedArtists: SpotifyArtist[];
@@ -203,6 +204,9 @@ async function loadSpotifyLibrary() {
   const albumPage = albumResult.status === 'fulfilled' ? albumResult.value : null;
   const trackPage = trackResult.status === 'fulfilled' ? trackResult.value : null;
   const artistPage = artistResult.status === 'fulfilled' ? artistResult.value : null;
+  const savedTracks = trackPage?.items.flatMap((item: SpotifySavedTrack) => (
+    item.track ? [item.track] : []
+  )) ?? [];
   const failures = [playlistResult, albumResult, trackResult, artistResult]
     .filter((result) => result.status === 'rejected');
 
@@ -211,9 +215,8 @@ async function loadSpotifyLibrary() {
     playlists: playlistPage?.items ?? [],
     playlistsNext: playlistPage?.next ?? null,
     savedAlbums: albumPage?.items.map((item: SpotifySavedAlbum) => item.album) ?? [],
-    savedTracks: trackPage?.items.flatMap((item: SpotifySavedTrack) => (
-      item.track ? [item.track] : []
-    )) ?? [],
+    savedTracks,
+    savedTracksTotal: trackPage?.total ?? savedTracks.length,
     savedTracksNext: trackPage?.next ?? null,
     followedArtists: artistPage?.artists.items ?? [],
     error: failures.length > 0 && failures[0].status === 'rejected'
@@ -297,6 +300,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
   playlists: [],
   playlistsNext: null,
   savedTracks: [],
+  savedTracksTotal: 0,
   savedTracksNext: null,
   savedAlbums: [],
   followedArtists: [],
@@ -344,6 +348,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
           playlists: library.playlists,
           playlistsNext: library.playlistsNext,
           savedTracks: library.savedTracks,
+          savedTracksTotal: library.savedTracksTotal,
           savedTracksNext: library.savedTracksNext,
           savedAlbums: library.savedAlbums,
           followedArtists: library.followedArtists,
@@ -405,6 +410,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       playlists: [],
       playlistsNext: null,
       savedTracks: [],
+      savedTracksTotal: 0,
       savedTracksNext: null,
       savedAlbums: [],
       followedArtists: [],
@@ -472,6 +478,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
 
         return {
           savedTracks: [...state.savedTracks, ...newTracks],
+          savedTracksTotal: page.total,
           savedTracksNext: page.next,
           favoriteStatuses: {
             ...state.favoriteStatuses,
@@ -706,6 +713,11 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
               : state.savedTracks.some((track) => track.uri === uri)
                 ? state.savedTracks
                 : [...state.savedTracks, item],
+            savedTracksTotal: isSaved
+              ? Math.max(0, state.savedTracksTotal - 1)
+              : state.savedTracks.some((track) => track.uri === uri)
+                ? state.savedTracksTotal
+                : state.savedTracksTotal + 1,
           };
         }
 

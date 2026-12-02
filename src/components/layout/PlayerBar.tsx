@@ -17,6 +17,7 @@ import styled, { keyframes } from 'styled-components';
 import { usePlaybackSourceStore } from '../../core/player/playbackSourceStore';
 import { useLocalLibraryStore } from '../../features/local-library/store/localLibraryStore';
 import { useLocalPlayerStore } from '../../features/local-library/store/localPlayerStore';
+import { SpotifyFavoriteButton } from '../../features/spotify/components/SpotifyLibraryActions';
 import { useSpotifyStore } from '../../features/spotify/store/spotifyStore';
 
 const Bar = styled.section`
@@ -527,6 +528,7 @@ export function PlayerBar() {
   const cycleRepeatMode = useLocalPlayerStore((state) => state.cycleRepeatMode);
   const spotifyPlaybackState = useSpotifyStore((state) => state.playbackState);
   const spotifyQueue = useSpotifyStore((state) => state.playbackQueue);
+  const savedSpotifyTracks = useSpotifyStore((state) => state.savedTracks);
   const spotifyQueueIndex = useSpotifyStore((state) => state.playbackQueueIndex);
   const isReorderingQueue = useSpotifyStore((state) => state.isReorderingQueue);
   const reorderSpotifyQueue = useSpotifyStore((state) => state.reorderPlaybackQueue);
@@ -540,6 +542,11 @@ export function PlayerBar() {
   const setSpotifyVolume = useSpotifyStore((state) => state.setVolume);
   const spotifyTrack = spotifyPlaybackState?.track_window.current_track;
   const isSpotify = activeSource === 'spotify';
+  const favoriteTrack = spotifyTrack
+    ? spotifyQueue.find(({ uri }) => uri === spotifyTrack.uri)
+      ?? savedSpotifyTracks.find(({ uri }) => uri === spotifyTrack.uri)
+      ?? null
+    : null;
   const [draggedQueueIndex, setDraggedQueueIndex] = useState<number | null>(null);
   const localTrackIndex = localTracks.findIndex(({ id }) => id === currentTrackId);
   const appQueue = spotifyQueue.map((track, index) => ({
@@ -750,6 +757,13 @@ export function PlayerBar() {
           >
             <ChevronRight size={20} />
           </ControlButton>
+          {isSpotify && favoriteTrack && (
+            <SpotifyFavoriteButton
+              uri={favoriteTrack.uri}
+              item={favoriteTrack}
+              label={favoriteTrack.name}
+            />
+          )}
           {!isSpotify && (
             <ControlButton
               type="button"

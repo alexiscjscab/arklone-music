@@ -500,6 +500,7 @@ export function LibraryPage() {
   const playlistsNext = useSpotifyStore((state) => state.playlistsNext);
   const isLoadingMorePlaylists = useSpotifyStore((state) => state.isLoadingMorePlaylists);
   const savedTracks = useSpotifyStore((state) => state.savedTracks);
+  const savedTracksTotal = useSpotifyStore((state) => state.savedTracksTotal);
   const savedTracksNext = useSpotifyStore((state) => state.savedTracksNext);
   const isLoadingMoreSavedTracks = useSpotifyStore((state) => state.isLoadingMoreSavedTracks);
   const savedAlbums = useSpotifyStore((state) => state.savedAlbums);
@@ -582,7 +583,7 @@ export function LibraryPage() {
 
       <SummaryGrid aria-label="Resumen de la biblioteca">
         <SummaryCard><strong>{localTracks.length}</strong><span>Canciones locales</span></SummaryCard>
-        <SummaryCard><strong>{savedTracks.length}</strong><span>Canciones guardadas</span></SummaryCard>
+        <SummaryCard><strong>{savedTracksTotal}</strong><span>Canciones guardadas</span></SummaryCard>
         <SummaryCard><strong>{playlists.length}</strong><span>Playlists de Spotify</span></SummaryCard>
         <SummaryCard><strong>{savedAlbums.length}</strong><span>Álbumes guardados</span></SummaryCard>
       </SummaryGrid>
@@ -736,7 +737,7 @@ export function LibraryPage() {
                 <Section>
                   <SectionHeading>
                     <h2>Canciones guardadas</h2>
-                    <span>{visibleSavedTracks.length} de {savedTracks.length}</span>
+                    <span>{savedTracks.length} cargadas de {savedTracksTotal}</span>
                   </SectionHeading>
                   <TrackList aria-label="Canciones guardadas de Spotify">
                     {visibleSavedTracks.map((track, index) => (
@@ -773,7 +774,9 @@ export function LibraryPage() {
                   disabled={isLoadingMoreSavedTracks}
                   onClick={() => void loadMoreSavedTracks()}
                 >
-                  {isLoadingMoreSavedTracks ? 'Cargando…' : 'Cargar más canciones'}
+                  {isLoadingMoreSavedTracks
+                    ? 'Cargando…'
+                    : `Cargar más canciones (${Math.max(0, savedTracksTotal - savedTracks.length)} restantes)`}
                 </LoadMoreButton>
               )}
 
