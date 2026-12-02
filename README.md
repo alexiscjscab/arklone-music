@@ -33,8 +33,10 @@ Reproductor web para escuchar música local y explorar/reproducir contenido de S
 
 - Autorización mediante OAuth 2.0 Authorization Code con PKCE.
 - Consulta de perfil, playlists, canciones y álbumes guardados, y artistas seguidos.
-- Búsqueda de catálogo y navegación por playlists, álbumes y artistas.
-- Reproducción con Spotify Web Playback SDK y controles compatibles.
+- Búsqueda de canciones, álbumes, artistas y playlists.
+- Reproducción en secuencia de los resultados de canciones y navegación por playlists, álbumes y artistas.
+- Favoritos de canciones, álbumes, artistas y playlists, sincronizados con la biblioteca de Spotify.
+- Creación de playlists privadas y agregado de canciones desde los resultados o el detalle de un álbum.
 - Vista de canciones anteriores y siguientes en la cola de reproducción.
 - Visualización de errores de autenticación, permisos, conectividad y reproducción.
 
@@ -173,7 +175,7 @@ sequenceDiagram
     App->>SDK: Inicializa reproductor con token bajo demanda
 ```
 
-El `state` se comprueba al regresar del proveedor y los parámetros del callback se eliminan de la URL. El token de acceso vive en memoria; el refresh token se conserva en `localStorage` para restaurar la sesión tras recargar y se borra al desconectar.
+El `state` se comprueba al regresar del proveedor y los parámetros del callback se eliminan de la URL. El token de acceso vive en memoria; el refresh token se conserva en `localStorage` para restaurar la sesión tras recargar y se borra al desconectar. Si se agregan permisos nuevos, la cuenta debe volver a autorizar la aplicación.
 
 ## Estructura del proyecto
 

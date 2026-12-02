@@ -53,8 +53,11 @@ export interface SpotifyPlaylist {
   description: string | null;
   images: SpotifyImage[];
   external_urls: { spotify: string };
+  public?: boolean | null;
   tracks?: { total?: number } | null;
 }
+
+export type SpotifyLibraryItem = SpotifyTrack | SpotifyAlbum | SpotifyArtist | SpotifyPlaylist;
 
 export interface SpotifyProfile {
   id: string;
@@ -73,6 +76,7 @@ export interface SpotifySearchResults {
   tracks: SpotifyPage<SpotifyTrack>;
   albums: SpotifyPage<SpotifyAlbum>;
   artists: SpotifyPage<SpotifyArtist>;
+  playlists: SpotifyPage<SpotifyPlaylist>;
 }
 
 export interface SpotifySavedAlbum {

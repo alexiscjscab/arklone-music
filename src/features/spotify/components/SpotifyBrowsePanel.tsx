@@ -15,6 +15,8 @@ import {
   getPlaylistItems,
   SpotifyApiError,
 } from '../services/spotifyApi';
+import { SpotifyFavoriteButton, SpotifyTrackLibraryActions } from './SpotifyLibraryActions';
+import { useSpotifyStore } from '../store/spotifyStore';
 import type {
   SpotifyAlbum,
   SpotifyAlbumTrack,
@@ -33,7 +35,7 @@ interface SpotifyBrowsePanelProps {
   target: SpotifyBrowseTarget;
   canPlay: boolean;
   onClose: () => void;
-  onPlayTrack: (track: SpotifyTrack) => void;
+  onPlayTrack: (track: SpotifyTrack, followingTracks: SpotifyTrack[]) => void;
   onPlayContext: (contextUri: string) => void;
   onSelectAlbum: (album: SpotifyAlbum) => void;
 }
@@ -182,6 +184,11 @@ const ListItem = styled.div`
 
   & + & {
     border-top: 1px solid rgba(177, 181, 216, 0.07);
+  }
+
+  @media (max-width: 520px) {
+    gap: 6px;
+    padding: 8px;
   }
 `;
 
@@ -375,6 +382,7 @@ export function SpotifyBrowsePanel({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const refreshFavoriteStatuses = useSpotifyStore((state) => state.refreshFavoriteStatuses);
 
   useEffect(() => {
     const currentRequestId = ++requestId.current;
@@ -383,6 +391,7 @@ export function SpotifyBrowsePanel({
     setNext(null);
     setError(null);
     setIsLoading(true);
+    void refreshFavoriteStatuses([target.item.uri]);
 
     async function loadContent() {
       try {
@@ -404,6 +413,7 @@ export function SpotifyBrowsePanel({
           if (currentRequestId === requestId.current) {
             setAlbums(page.items);
             setNext(page.next);
+            void refreshFavoriteStatuses(page.items.map(({ uri }) => uri));
           }
         }
       } catch (loadError) {
@@ -421,7 +431,7 @@ export function SpotifyBrowsePanel({
     return () => {
       requestId.current += 1;
     };
-  }, [target]);
+  }, [refreshFavoriteStatuses, target]);
 
   async function loadMore() {
     if (!next || isLoading) {
@@ -498,6 +508,11 @@ export function SpotifyBrowsePanel({
             <ArrowLeft size={15} />
             Volver
           </ActionButton>
+          <SpotifyFavoriteButton
+            uri={target.item.uri}
+            item={target.item}
+            label={target.item.name}
+          />
           <ActionButton
             type="button"
             disabled={!canPlay}
@@ -540,11 +555,12 @@ export function SpotifyBrowsePanel({
                   {formatDuration(track.duration_ms)}
                 </span>
               </ItemText>
+              <SpotifyTrackLibraryActions track={track} />
               <PlayButton
                 type="button"
                 aria-label={`Reproducir ${track.name} en Spotify`}
                 disabled={!canPlay || track.is_playable === false}
-                onClick={() => onPlayTrack(track)}
+                onClick={() => onPlayTrack(track, tracks.slice(index + 1))}
               >
                 <Play size={16} fill="currentColor" />
               </PlayButton>

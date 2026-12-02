@@ -11,6 +11,11 @@ import {
   getPathFromNext,
   getSavedAlbums,
   getSavedTracks,
+  addSpotifyPlaylistItems,
+  checkLibraryItems,
+  createSpotifyPlaylist,
+  removeLibraryItem,
+  saveLibraryItem,
   searchSpotifyCatalog,
   SpotifyApiError,
   startSpotifyContext,
@@ -21,6 +26,7 @@ import { SpotifyPlayerEngine } from '../services/spotifyPlayerEngine';
 import type {
   SpotifyAlbum,
   SpotifyArtist,
+  SpotifyLibraryItem,
   SpotifyPlaybackState,
   SpotifyPlaylist,
   SpotifyProfile,
@@ -49,6 +55,9 @@ interface SpotifyState {
   savedTracksNext: string | null;
   savedAlbums: SpotifyAlbum[];
   followedArtists: SpotifyArtist[];
+  favoriteStatuses: Record<string, boolean>;
+  favoriteActionUris: string[];
+  isCreatingPlaylist: boolean;
   searchResults: SpotifySearchResults | null;
   playbackState: SpotifyPlaybackState | null;
   volume: number;
@@ -61,7 +70,11 @@ interface SpotifyState {
   loadMorePlaylists: () => Promise<void>;
   loadMoreSavedTracks: () => Promise<void>;
   search: (query: string) => Promise<void>;
-  playTrack: (track: SpotifyTrack) => Promise<void>;
+  refreshFavoriteStatuses: (uris: string[]) => Promise<void>;
+  playTrack: (track: SpotifyTrack, queue?: SpotifyTrack[]) => Promise<void>;
+  toggleFavorite: (uri: string, item: SpotifyLibraryItem) => Promise<void>;
+  createPlaylist: (name: string) => Promise<SpotifyPlaylist | null>;
+  addTracksToPlaylist: (playlistId: string, uris: string[]) => Promise<void>;
   playContext: (contextUri: string) => Promise<void>;
   togglePlayback: () => Promise<void>;
   playNext: () => Promise<void>;
@@ -89,7 +102,7 @@ function getUserFacingError(error: unknown) {
   }
 
   if (error instanceof SpotifyApiError && error.status === 403) {
-    return 'Spotify rechazó el acceso. Revisa los permisos, la lista de usuarios permitidos y los requisitos de Premium del modo de desarrollo.';
+    return 'Spotify rechazó el acceso. Revisa los permisos y la lista de usuarios permitidos; si conectaste la cuenta antes, desconéctala y vuelve a conectarla para autorizar los permisos nuevos.';
   }
 
   if (error instanceof SpotifyApiError && error.status === 401) {
@@ -97,6 +110,21 @@ function getUserFacingError(error: unknown) {
   }
 
   return error instanceof Error ? error.message : 'Ocurrió un error inesperado al conectar con Spotify.';
+}
+
+function getFavoriteStatuses(
+  playlists: SpotifyPlaylist[],
+  savedTracks: SpotifyTrack[],
+  savedAlbums: SpotifyAlbum[],
+  followedArtists: SpotifyArtist[],
+) {
+  const statuses: Record<string, boolean> = {};
+
+  for (const item of [...playlists, ...savedTracks, ...savedAlbums, ...followedArtists]) {
+    statuses[item.uri] = true;
+  }
+
+  return statuses;
 }
 
 async function loadSpotifyLibrary() {
@@ -169,6 +197,9 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   savedTracksNext: null,
   savedAlbums: [],
   followedArtists: [],
+  favoriteStatuses: {},
+  favoriteActionUris: [],
+  isCreatingPlaylist: false,
   searchResults: null,
   playbackState: null,
   volume: 0.8,
@@ -207,6 +238,12 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
           savedTracksNext: library.savedTracksNext,
           savedAlbums: library.savedAlbums,
           followedArtists: library.followedArtists,
+          favoriteStatuses: getFavoriteStatuses(
+            library.playlists,
+            library.savedTracks,
+            library.savedAlbums,
+            library.followedArtists,
+          ),
           spotifyError: library.error,
         });
 
@@ -261,6 +298,9 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       savedTracksNext: null,
       savedAlbums: [],
       followedArtists: [],
+      favoriteStatuses: {},
+      favoriteActionUris: [],
+      isCreatingPlaylist: false,
       searchResults: null,
       playbackState: null,
       volume: 0.8,
@@ -281,8 +321,15 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     try {
       const page = await getCurrentPlaylists(getPathFromNext(next));
       set((state) => ({
-        playlists: [...state.playlists, ...page.items],
+        playlists: [
+          ...state.playlists,
+          ...page.items.filter((item) => !state.playlists.some(({ id }) => id === item.id)),
+        ],
         playlistsNext: page.next,
+        favoriteStatuses: {
+          ...state.favoriteStatuses,
+          ...Object.fromEntries(page.items.map(({ uri }) => [uri, true])),
+        },
       }));
     } catch (error) {
       set({ spotifyError: getUserFacingError(error) });
@@ -301,13 +348,21 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
     try {
       const page = await getSavedTracks(getPathFromNext(next));
-      set((state) => ({
-        savedTracks: [
-          ...state.savedTracks,
-          ...page.items.flatMap((item) => item.track ? [item.track] : []),
-        ],
-        savedTracksNext: page.next,
-      }));
+      set((state) => {
+        const pageTracks = page.items.flatMap((item) => item.track ? [item.track] : []);
+        const newTracks = pageTracks.filter(
+          (track) => !state.savedTracks.some(({ uri }) => uri === track.uri),
+        );
+
+        return {
+          savedTracks: [...state.savedTracks, ...newTracks],
+          savedTracksNext: page.next,
+          favoriteStatuses: {
+            ...state.favoriteStatuses,
+            ...Object.fromEntries(pageTracks.map(({ uri }) => [uri, true])),
+          },
+        };
+      });
     } catch (error) {
       set({ spotifyError: getUserFacingError(error) });
     } finally {
@@ -329,6 +384,14 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       const searchResults = await searchSpotifyCatalog(normalizedQuery);
       if (requestId === searchRequestId) {
         set({ searchResults });
+        const uris = [
+          ...searchResults.tracks.items,
+          ...searchResults.albums.items,
+          ...searchResults.artists.items,
+          ...searchResults.playlists.items,
+        ].map(({ uri }) => uri);
+
+        await get().refreshFavoriteStatuses(uris);
       }
     } catch (error) {
       if (requestId === searchRequestId) {
@@ -340,7 +403,29 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
     }
   },
-  playTrack: async (track) => {
+  refreshFavoriteStatuses: async (uris) => {
+    const uniqueUris = [...new Set(uris)];
+    if (uniqueUris.length === 0) {
+      return;
+    }
+
+    try {
+      const statuses = await checkLibraryItems(uniqueUris);
+      if (statuses.length !== uniqueUris.length) {
+        throw new Error('Spotify devolvió estados de favoritos incompletos.');
+      }
+
+      set((state) => ({
+        favoriteStatuses: {
+          ...state.favoriteStatuses,
+          ...Object.fromEntries(uniqueUris.map((uri, index) => [uri, statuses[index]])),
+        },
+      }));
+    } catch (error) {
+      set({ spotifyError: getUserFacingError(error) });
+    }
+  },
+  playTrack: async (track, queue) => {
     const deviceId = get().deviceId;
     const engine = playerEngine;
 
@@ -358,12 +443,140 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
     try {
       const activation = engine.activateElement();
+      const trackUris = [
+        track.uri,
+        ...(queue ?? [])
+          .filter(({ uri, is_playable }) => uri !== track.uri && is_playable !== false)
+          .map(({ uri }) => uri),
+      ];
       await startPlaybackSource('spotify', async () => {
-        await startSpotifyPlayback(track.uri, deviceId);
+        await startSpotifyPlayback([...new Set(trackUris)].slice(0, 100), deviceId);
         await activation;
       });
     } catch (error) {
       set({ playbackError: getUserFacingError(error) });
+    }
+  },
+  toggleFavorite: async (uri, item) => {
+    if (get().favoriteActionUris.includes(uri)) {
+      return;
+    }
+
+    const isSaved = get().favoriteStatuses[uri] ?? false;
+    set((state) => ({
+      favoriteActionUris: [...state.favoriteActionUris, uri],
+      spotifyError: null,
+    }));
+
+    try {
+      if (isSaved) {
+        await removeLibraryItem(uri);
+      } else {
+        await saveLibraryItem(uri);
+      }
+
+      const itemType = uri.split(':')[1];
+      set((state) => {
+        const favoriteStatuses = { ...state.favoriteStatuses, [uri]: !isSaved };
+
+        if (itemType === 'track' && 'album' in item) {
+          return {
+            favoriteStatuses,
+            savedTracks: isSaved
+              ? state.savedTracks.filter((track) => track.uri !== uri)
+              : state.savedTracks.some((track) => track.uri === uri)
+                ? state.savedTracks
+                : [...state.savedTracks, item],
+          };
+        }
+
+        if (itemType === 'album' && 'artists' in item && 'images' in item && !('duration_ms' in item)) {
+          return {
+            favoriteStatuses,
+            savedAlbums: isSaved
+              ? state.savedAlbums.filter((album) => album.uri !== uri)
+              : state.savedAlbums.some((album) => album.uri === uri)
+                ? state.savedAlbums
+                : [...state.savedAlbums, item],
+          };
+        }
+
+        if (itemType === 'artist' && !('artists' in item) && !('external_urls' in item)) {
+          return {
+            favoriteStatuses,
+            followedArtists: isSaved
+              ? state.followedArtists.filter((artist) => artist.uri !== uri)
+              : state.followedArtists.some((artist) => artist.uri === uri)
+                ? state.followedArtists
+                : [...state.followedArtists, item],
+          };
+        }
+
+        if (itemType === 'playlist' && 'external_urls' in item) {
+          return {
+            favoriteStatuses,
+            playlists: isSaved
+              ? state.playlists.filter((playlist) => playlist.uri !== uri)
+              : state.playlists.some((playlist) => playlist.uri === uri)
+                ? state.playlists
+                : [...state.playlists, item],
+          };
+        }
+
+        return { favoriteStatuses };
+      });
+    } catch (error) {
+      set({ spotifyError: getUserFacingError(error) });
+    } finally {
+      set((state) => ({
+        favoriteActionUris: state.favoriteActionUris.filter((activeUri) => activeUri !== uri),
+      }));
+    }
+  },
+  createPlaylist: async (name) => {
+    const normalizedName = name.trim();
+    if (!normalizedName) {
+      set({ spotifyError: 'Escribe un nombre para la playlist.' });
+      return null;
+    }
+
+    set({ isCreatingPlaylist: true, spotifyError: null });
+    try {
+      const playlist = await createSpotifyPlaylist(normalizedName);
+      set((state) => ({
+        playlists: [playlist, ...state.playlists.filter(({ uri }) => uri !== playlist.uri)],
+        favoriteStatuses: { ...state.favoriteStatuses, [playlist.uri]: true },
+      }));
+      return playlist;
+    } catch (error) {
+      set({ spotifyError: getUserFacingError(error) });
+      return null;
+    } finally {
+      set({ isCreatingPlaylist: false });
+    }
+  },
+  addTracksToPlaylist: async (playlistId, uris) => {
+    const uniqueUris = [...new Set(uris)].filter((uri) => uri.startsWith('spotify:track:'));
+    if (uniqueUris.length === 0) {
+      set({ spotifyError: 'Selecciona al menos una canción para agregar.' });
+      return;
+    }
+
+    set({ spotifyError: null });
+    try {
+      await addSpotifyPlaylistItems(playlistId, uniqueUris);
+      set((state) => ({
+        playlists: state.playlists.map((playlist) => (
+          playlist.id === playlistId
+            ? {
+              ...playlist,
+              tracks: { total: (playlist.tracks?.total ?? 0) + uniqueUris.length },
+            }
+            : playlist
+        )),
+      }));
+    } catch (error) {
+      set({ spotifyError: getUserFacingError(error) });
     }
   },
   playContext: async (contextUri) => {

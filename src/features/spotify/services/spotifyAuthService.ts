@@ -8,9 +8,11 @@ const PKCE_CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 const SCOPES = [
   'user-read-private',
   'user-library-read',
+  'user-library-modify',
   'user-follow-read',
   'playlist-read-private',
   'playlist-read-collaborative',
+  'playlist-modify-private',
   'streaming',
   'user-read-playback-state',
   'user-modify-playback-state',

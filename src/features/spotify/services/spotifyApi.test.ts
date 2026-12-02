@@ -1,0 +1,90 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./spotifyAuthService', () => ({
+  spotifyAuthService: {
+    getAccessToken: vi.fn(async () => 'access-token'),
+  },
+}));
+
+import {
+  addSpotifyPlaylistItems,
+  checkLibraryItems,
+  createSpotifyPlaylist,
+  removeLibraryItem,
+  saveLibraryItem,
+  startSpotifyPlayback,
+} from './spotifyApi';
+
+const createdPlaylist = {
+  id: 'playlist-id',
+  name: 'Favoritas',
+  uri: 'spotify:playlist:playlist-id',
+  description: null,
+  images: [],
+  external_urls: { spotify: 'https://open.spotify.com/playlist/playlist-id' },
+  public: false,
+  tracks: { total: 0 },
+};
+
+const fetchMock = vi.fn<typeof fetch>(async (input, _init) => {
+  const path = new URL(String(input)).pathname;
+
+  if (path === '/v1/me/library/contains') {
+    return new Response(JSON.stringify([true, false]), { status: 200 });
+  }
+  if (path === '/v1/me/playlists') {
+    return new Response(JSON.stringify(createdPlaylist), { status: 201 });
+  }
+  if (path === '/v1/playlists/playlist-id/items') {
+    return new Response(JSON.stringify({ snapshot_id: 'snapshot-id' }), { status: 201 });
+  }
+
+  return new Response(null, { status: 204 });
+});
+
+beforeEach(() => {
+  fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Spotify library and playlist API', () => {
+  it('checks, saves, and removes library items using Spotify URIs', async () => {
+    const uris = ['spotify:track:one', 'spotify:album:two'];
+
+    await expect(checkLibraryItems(uris)).resolves.toEqual([true, false]);
+    await saveLibraryItem(uris[0]);
+    await removeLibraryItem(uris[0]);
+
+    const calls = fetchMock.mock.calls;
+    expect(new URL(String(calls[0][0])).searchParams.get('uris')).toBe(uris.join(','));
+    expect(calls[1][1]?.method).toBe('PUT');
+    expect(new URL(String(calls[1][0])).searchParams.get('uris')).toBe(uris[0]);
+    expect(calls[2][1]?.method).toBe('DELETE');
+  });
+
+  it('creates a private playlist and adds songs to it', async () => {
+    await expect(createSpotifyPlaylist('Favoritas')).resolves.toMatchObject(createdPlaylist);
+    await addSpotifyPlaylistItems('playlist-id', ['spotify:track:first', 'spotify:track:second']);
+
+    const createBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+      name: string;
+      public: boolean;
+    };
+    const addBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { uris: string[] };
+
+    expect(createBody).toEqual({ name: 'Favoritas', public: false });
+    expect(addBody.uris).toEqual(['spotify:track:first', 'spotify:track:second']);
+  });
+
+  it('starts playback with an ordered list of track URIs', async () => {
+    await startSpotifyPlayback(['spotify:track:first', 'spotify:track:next'], 'device-id');
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      uris: ['spotify:track:first', 'spotify:track:next'],
+    });
+  });
+});

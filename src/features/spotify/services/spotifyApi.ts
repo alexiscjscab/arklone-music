@@ -97,12 +97,28 @@ export async function spotifyGet<T>(path: string): Promise<T> {
   return await response.json() as T;
 }
 
-export async function spotifyPut(path: string, body: unknown) {
-  await authorizedFetch(path, {
-    method: 'PUT',
+export async function spotifyPut(path: string, body?: unknown) {
+  const init: RequestInit = { method: 'PUT' };
+
+  if (body !== undefined) {
+    init.headers = { 'Content-Type': 'application/json' };
+    init.body = JSON.stringify(body);
+  }
+
+  await authorizedFetch(path, init);
+}
+
+export async function spotifyPost<T>(path: string, body: unknown): Promise<T> {
+  const response = await authorizedFetch(path, {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+  return await response.json() as T;
+}
+
+export async function spotifyDelete(path: string) {
+  await authorizedFetch(path, { method: 'DELETE' });
 }
 
 export function getPathFromNext(next: string) {
@@ -153,18 +169,44 @@ export function getFollowedArtists() {
   return spotifyGet<SpotifyFollowingArtists>('/v1/me/following?type=artist&limit=20');
 }
 
+export function checkLibraryItems(uris: string[]) {
+  const parameters = new URLSearchParams({ uris: uris.join(',') });
+  return spotifyGet<boolean[]>(`/v1/me/library/contains?${parameters.toString()}`);
+}
+
+export function saveLibraryItem(uri: string) {
+  const parameters = new URLSearchParams({ uris: uri });
+  return spotifyPut(`/v1/me/library?${parameters.toString()}`);
+}
+
+export function removeLibraryItem(uri: string) {
+  const parameters = new URLSearchParams({ uris: uri });
+  return spotifyDelete(`/v1/me/library?${parameters.toString()}`);
+}
+
+export function createSpotifyPlaylist(name: string) {
+  return spotifyPost<SpotifyPlaylist>('/v1/me/playlists', { name, public: false });
+}
+
+export function addSpotifyPlaylistItems(playlistId: string, uris: string[]) {
+  return spotifyPost<{ snapshot_id: string }>(
+    `/v1/playlists/${encodeURIComponent(playlistId)}/items`,
+    { uris },
+  );
+}
+
 export function searchSpotifyCatalog(query: string) {
   const parameters = new URLSearchParams({
     q: query,
-    type: 'track,album,artist',
+    type: 'track,album,artist,playlist',
     limit: '5',
   });
   return spotifyGet<SpotifySearchResults>(`/v1/search?${parameters.toString()}`);
 }
 
-export function startSpotifyPlayback(trackUri: string, deviceId: string) {
+export function startSpotifyPlayback(trackUris: string[], deviceId: string) {
   const parameters = new URLSearchParams({ device_id: deviceId });
-  return spotifyPut(`/v1/me/player/play?${parameters.toString()}`, { uris: [trackUri] });
+  return spotifyPut(`/v1/me/player/play?${parameters.toString()}`, { uris: trackUris });
 }
 
 export function startSpotifyContext(contextUri: string, deviceId: string) {

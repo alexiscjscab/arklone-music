@@ -7,6 +7,7 @@ import {
   LoaderCircle,
   LogOut,
   Play,
+  Plus,
   Search,
   UserRound,
   Wifi,
@@ -16,8 +17,12 @@ import {
   SpotifyBrowsePanel,
   type SpotifyBrowseTarget,
 } from '../features/spotify/components/SpotifyBrowsePanel';
+import {
+  SpotifyFavoriteButton,
+  SpotifyTrackLibraryActions,
+} from '../features/spotify/components/SpotifyLibraryActions';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
-import type { SpotifyAlbum, SpotifyArtist } from '../features/spotify/types';
+import type { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist } from '../features/spotify/types';
 
 const Page = styled.section`
   display: flex;
@@ -121,7 +126,15 @@ const ConnectionHeader = styled.div`
 
   @media (max-width: 500px) {
     align-items: flex-start;
+    flex-direction: column;
   }
+`;
+
+const ConnectionActions = styled.div`
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
 `;
 
 const Profile = styled.div`
@@ -190,6 +203,11 @@ const DisconnectButton = styled.button`
   }
 `;
 
+const UpdatePermissionsButton = styled(DisconnectButton)`
+  color: #c9b9ff;
+  border-color: rgba(167, 142, 255, 0.24);
+`;
+
 const PlayerCard = styled.section`
   display: flex;
   align-items: center;
@@ -250,6 +268,56 @@ const DetailTitleButton = styled.button`
 const SearchForm = styled.form`
   display: flex;
   gap: 10px;
+`;
+
+const PlaylistCreateForm = styled.form`
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(177, 181, 216, 0.1);
+  border-radius: 12px;
+  background: rgba(18, 20, 32, 0.64);
+
+  @media (max-width: 520px) {
+    flex-wrap: wrap;
+  }
+`;
+
+const PlaylistNameInput = styled.input`
+  min-width: 0;
+  min-height: 40px;
+  flex: 1;
+  padding: 0 11px;
+  border: 1px solid rgba(177, 181, 216, 0.1);
+  border-radius: 9px;
+  color: #f1f1f6;
+  background: rgba(9, 10, 18, 0.55);
+  font-size: 0.83rem;
+
+  &::placeholder {
+    color: #777b8d;
+  }
+`;
+
+const CreatePlaylistButton = styled.button`
+  min-height: 40px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid rgba(167, 142, 255, 0.3);
+  border-radius: 9px;
+  color: #eee9ff;
+  background: rgba(117, 88, 207, 0.4);
+  font-size: 0.78rem;
+  font-weight: 650;
+
+  &:disabled {
+    cursor: wait;
+    opacity: 0.6;
+  }
 `;
 
 const SearchBox = styled.label`
@@ -401,6 +469,11 @@ const ListItem = styled.div`
   & + & {
     border-top: 1px solid rgba(177, 181, 216, 0.07);
   }
+
+  @media (max-width: 520px) {
+    gap: 6px;
+    padding: 8px;
+  }
 `;
 
 const ItemImage = styled.div`
@@ -525,7 +598,7 @@ const SmallGrid = styled.div`
   gap: 10px;
 `;
 
-const CatalogCard = styled.article<{ $interactive: boolean }>`
+const CatalogCard = styled.article`
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -534,18 +607,22 @@ const CatalogCard = styled.article<{ $interactive: boolean }>`
   border: 1px solid rgba(177, 181, 216, 0.09);
   border-radius: 13px;
   background: rgba(16, 18, 29, 0.64);
-  cursor: ${({ $interactive }) => ($interactive ? 'pointer' : 'default')};
+`;
 
-  ${({ $interactive }) => $interactive && `
-    &:hover,
-    &:focus-visible {
-      border-color: rgba(139, 92, 246, 0.38);
-      outline: none;
-    }
-  `}
+const CatalogSelect = styled.button`
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
 
   img,
-  > div:first-child {
+  > div {
     width: 100%;
     aspect-ratio: 1;
     display: grid;
@@ -567,17 +644,101 @@ const CatalogCard = styled.article<{ $interactive: boolean }>`
 
   span {
     overflow: hidden;
-    margin-top: -6px;
+    margin-top: -8px;
     color: #85899b;
     font-size: 0.72rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  ${PlayTrackButton} {
-    align-self: flex-end;
+  &:hover strong,
+  &:focus-visible strong {
+    color: #c9b9ff;
   }
 `;
+
+const CatalogActions = styled.div`
+  display: flex;
+  justify-content: flex-end;
+`;
+
+const PlaylistSuccess = styled.p`
+  margin: -14px 0 0;
+  color: #86d9bd;
+  font-size: 0.78rem;
+`;
+
+const PermissionNotice = styled.p`
+  margin: 0;
+  color: #aeb1bf;
+  font-size: 0.78rem;
+  line-height: 1.5;
+`;
+
+function CatalogAlbum({ album, onSelect }: { album: SpotifyAlbum; onSelect?: () => void }) {
+  return (
+    <CatalogCard>
+      <CatalogSelect type="button" onClick={onSelect} disabled={!onSelect} aria-label={`Abrir álbum ${album.name}`}>
+        {getImageUrl(album.images)
+          ? <img src={getImageUrl(album.images)} alt={`Portada de ${album.name}`} />
+          : <div><AlbumIcon size={28} /></div>}
+        <strong title={album.name}>{album.name}</strong>
+        <span>{album.artists.map((artist) => artist.name).join(', ')}</span>
+      </CatalogSelect>
+      <CatalogActions>
+        <SpotifyFavoriteButton uri={album.uri} item={album} label={album.name} />
+      </CatalogActions>
+    </CatalogCard>
+  );
+}
+
+function CatalogArtist({ artist, onSelect }: { artist: SpotifyArtist; onSelect?: () => void }) {
+  return (
+    <CatalogCard>
+      <CatalogSelect type="button" onClick={onSelect} disabled={!onSelect} aria-label={`Abrir artista ${artist.name}`}>
+        {getImageUrl(artist.images)
+          ? <img src={getImageUrl(artist.images)} alt={`Artista ${artist.name}`} />
+          : <div><UserRound size={28} /></div>}
+        <strong title={artist.name}>{artist.name}</strong>
+        <span>Artista</span>
+      </CatalogSelect>
+      <CatalogActions>
+        <SpotifyFavoriteButton uri={artist.uri} item={artist} label={artist.name} />
+      </CatalogActions>
+    </CatalogCard>
+  );
+}
+
+function CatalogPlaylist({
+  playlist,
+  onSelect,
+}: {
+  playlist: SpotifyPlaylist;
+  onSelect?: () => void;
+}) {
+  return (
+    <CatalogCard>
+      <CatalogSelect
+        type="button"
+        onClick={onSelect}
+        disabled={!onSelect}
+        aria-label={`Abrir playlist ${playlist.name}`}
+      >
+        {getImageUrl(playlist.images)
+          ? <img src={getImageUrl(playlist.images)} alt={`Portada de ${playlist.name}`} />
+          : <div><Disc3 size={28} /></div>}
+        <strong title={playlist.name}>{playlist.name}</strong>
+        <span>{playlist.description || 'Playlist de Spotify'}</span>
+      </CatalogSelect>
+      <CatalogActions>
+        <SpotifyFavoriteButton uri={playlist.uri} item={playlist} label={playlist.name} />
+      </CatalogActions>
+    </CatalogCard>
+  );
+}
+
+const PLAYLIST_CREATION_HINT =
+  'Se guardará como privada en Spotify. Si ya tenías sesión, pulsa «Actualizar permisos» para habilitar estas acciones.';
 
 const SPOTIFY_WEB_PLAYER_REQUIREMENTS =
   'El Web Playback SDK requiere Spotify Premium. En modo de desarrollo, Spotify también exige que la cuenta propietaria de la app tenga Premium y limita el acceso a cinco usuarios permitidos.';
@@ -591,56 +752,10 @@ function getImageUrl(images: { url: string }[] | undefined) {
   return images?.[0]?.url;
 }
 
-function CatalogAlbum({ album, onSelect }: { album: SpotifyAlbum; onSelect?: () => void }) {
-  return (
-    <CatalogCard
-      $interactive={Boolean(onSelect)}
-      role={onSelect ? 'button' : undefined}
-      tabIndex={onSelect ? 0 : undefined}
-      aria-label={onSelect ? `Abrir álbum ${album.name}` : undefined}
-      onClick={onSelect}
-      onKeyDown={(event) => {
-        if (onSelect && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault();
-          onSelect();
-        }
-      }}
-    >
-      {getImageUrl(album.images)
-        ? <img src={getImageUrl(album.images)} alt={`Portada de ${album.name}`} />
-        : <div><AlbumIcon size={28} /></div>}
-      <strong title={album.name}>{album.name}</strong>
-      <span>{album.artists.map((artist) => artist.name).join(', ')}</span>
-    </CatalogCard>
-  );
-}
-
-function CatalogArtist({ artist, onSelect }: { artist: SpotifyArtist; onSelect?: () => void }) {
-  return (
-    <CatalogCard
-      $interactive={Boolean(onSelect)}
-      role={onSelect ? 'button' : undefined}
-      tabIndex={onSelect ? 0 : undefined}
-      aria-label={onSelect ? `Abrir artista ${artist.name}` : undefined}
-      onClick={onSelect}
-      onKeyDown={(event) => {
-        if (onSelect && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault();
-          onSelect();
-        }
-      }}
-    >
-      {getImageUrl(artist.images)
-        ? <img src={getImageUrl(artist.images)} alt={`Artista ${artist.name}`} />
-        : <div><UserRound size={28} /></div>}
-      <strong title={artist.name}>{artist.name}</strong>
-      <span>Artista</span>
-    </CatalogCard>
-  );
-}
-
 export function SpotifyPage() {
   const [query, setQuery] = useState('');
+  const [playlistName, setPlaylistName] = useState('');
+  const [playlistNotice, setPlaylistNotice] = useState('');
   const [browseTarget, setBrowseTarget] = useState<SpotifyBrowseTarget | null>(null);
   const [arePlaylistsExpanded, setArePlaylistsExpanded] = useState(false);
   const [areSavedAlbumsExpanded, setAreSavedAlbumsExpanded] = useState(false);
@@ -650,6 +765,7 @@ export function SpotifyPage() {
   const isInitialized = useSpotifyStore((state) => state.isInitialized);
   const isSearching = useSpotifyStore((state) => state.isSearching);
   const isLoadingMorePlaylists = useSpotifyStore((state) => state.isLoadingMorePlaylists);
+  const isCreatingPlaylist = useSpotifyStore((state) => state.isCreatingPlaylist);
   const connectionStatus = useSpotifyStore((state) => state.connectionStatus);
   const sdkStatus = useSpotifyStore((state) => state.sdkStatus);
   const profile = useSpotifyStore((state) => state.profile);
@@ -667,6 +783,7 @@ export function SpotifyPage() {
   const disconnect = useSpotifyStore((state) => state.disconnect);
   const search = useSpotifyStore((state) => state.search);
   const loadMorePlaylists = useSpotifyStore((state) => state.loadMorePlaylists);
+  const createPlaylist = useSpotifyStore((state) => state.createPlaylist);
   const playTrack = useSpotifyStore((state) => state.playTrack);
   const playContext = useSpotifyStore((state) => state.playContext);
   const clearSpotifyError = useSpotifyStore((state) => state.clearSpotifyError);
@@ -681,6 +798,16 @@ export function SpotifyPage() {
     await search(query);
   }
 
+  async function handleCreatePlaylist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPlaylistNotice('');
+    const playlist = await createPlaylist(playlistName);
+    if (playlist) {
+      setPlaylistName('');
+      setPlaylistNotice(`Se creó la playlist privada «${playlist.name}».`);
+    }
+  }
+
   function openBrowseTarget(target: SpotifyBrowseTarget) {
     setBrowseTarget(target);
   }
@@ -691,7 +818,7 @@ export function SpotifyPage() {
     <Page>
       <Heading>
         <h1>Spotify</h1>
-        <p>Conecta tu cuenta para explorar música y reproducir en el dispositivo oficial.</p>
+        <p>Conecta tu cuenta para explorar y organizar música en Spotify.</p>
       </Heading>
 
       <Notice>
@@ -742,11 +869,17 @@ export function SpotifyPage() {
                 <span>Conectado a Spotify</span>
               </ProfileText>
             </Profile>
-            <DisconnectButton type="button" onClick={disconnect}>
-              <LogOut size={15} />
-              Desconectar
-            </DisconnectButton>
+            <ConnectionActions>
+              <UpdatePermissionsButton type="button" onClick={() => void connect()}>
+                Actualizar permisos
+              </UpdatePermissionsButton>
+              <DisconnectButton type="button" onClick={disconnect}>
+                <LogOut size={15} />
+                Desconectar
+              </DisconnectButton>
+            </ConnectionActions>
           </ConnectionHeader>
+          <PermissionNotice>{PLAYLIST_CREATION_HINT}</PermissionNotice>
 
           <PlayerCard>
             <PlayerInfo>
@@ -771,7 +904,7 @@ export function SpotifyPage() {
               target={browseTarget}
               canPlay={sdkStatus === 'ready'}
               onClose={() => setBrowseTarget(null)}
-              onPlayTrack={(track) => void playTrack(track)}
+              onPlayTrack={(track, followingTracks) => void playTrack(track, followingTracks)}
               onPlayContext={(uri) => void playContext(uri)}
               onSelectAlbum={(album) => openBrowseTarget({ kind: 'album', item: album })}
             />
@@ -783,7 +916,7 @@ export function SpotifyPage() {
               <SearchInput
                 type="search"
                 aria-label="Buscar en Spotify"
-                placeholder="Buscar canciones, álbumes o artistas"
+                placeholder="Buscar canciones, álbumes, artistas o playlists"
                 value={query}
                 onChange={(event) => {
                   const nextQuery = event.currentTarget.value;
@@ -799,13 +932,32 @@ export function SpotifyPage() {
             </SearchButton>
           </SearchForm>
 
+          <PlaylistCreateForm onSubmit={(event) => void handleCreatePlaylist(event)}>
+            <PlaylistNameInput
+              type="text"
+              aria-label="Nombre de la nueva playlist de Spotify"
+              placeholder="Nombre de una playlist nueva"
+              maxLength={100}
+              value={playlistName}
+              onChange={(event) => setPlaylistName(event.currentTarget.value)}
+            />
+            <CreatePlaylistButton
+              type="submit"
+              disabled={isCreatingPlaylist || !playlistName.trim()}
+            >
+              {isCreatingPlaylist ? <LoaderCircle size={16} /> : <Plus size={16} />}
+              Crear playlist privada
+            </CreatePlaylistButton>
+          </PlaylistCreateForm>
+          {playlistNotice && <PlaylistSuccess role="status">{playlistNotice}</PlaylistSuccess>}
+
           {searchResults && (
             <ContentGrid>
               <ResultSection>
                 <SectionHeading><h2>Canciones</h2></SectionHeading>
                 {searchResults.tracks.items.length > 0 ? (
                   <ItemList>
-                    {searchResults.tracks.items.map((track) => (
+                    {searchResults.tracks.items.map((track, index) => (
                       <ListItem key={track.uri}>
                         <ItemImage>
                           {getImageUrl(track.album.images)
@@ -816,11 +968,12 @@ export function SpotifyPage() {
                           <strong title={track.name}>{track.name}</strong>
                           <span>{track.artists.map((artist) => artist.name).join(', ')} · {formatDuration(track.duration_ms)}</span>
                         </ItemText>
+                        <SpotifyTrackLibraryActions track={track} />
                         <PlayTrackButton
                           type="button"
                           aria-label={`Reproducir ${track.name} en Spotify`}
                           disabled={track.is_playable === false || sdkStatus !== 'ready'}
-                          onClick={() => void playTrack(track)}
+                          onClick={() => void playTrack(track, searchResults.tracks.items.slice(index + 1))}
                         >
                           <Play size={16} fill="currentColor" />
                         </PlayTrackButton>
@@ -854,6 +1007,19 @@ export function SpotifyPage() {
                     />
                   ))}</SmallGrid>
                   : <EmptyMessage>No se encontraron artistas.</EmptyMessage>}
+              </ResultSection>
+
+              <ResultSection>
+                <SectionHeading><h2>Playlists</h2></SectionHeading>
+                {searchResults.playlists.items.length > 0
+                  ? <SmallGrid>{searchResults.playlists.items.map((playlist) => (
+                    <CatalogPlaylist
+                      key={playlist.id}
+                      playlist={playlist}
+                      onSelect={() => openBrowseTarget({ kind: 'playlist', item: playlist })}
+                    />
+                  ))}</SmallGrid>
+                  : <EmptyMessage>No se encontraron playlists.</EmptyMessage>}
               </ResultSection>
             </ContentGrid>
           )}
@@ -896,6 +1062,11 @@ export function SpotifyPage() {
                               : 'Cantidad no disponible'}
                           </span>
                         </ItemText>
+                        <SpotifyFavoriteButton
+                          uri={playlist.uri}
+                          item={playlist}
+                          label={playlist.name}
+                        />
                         <SpotifyExternalLink
                           href={playlist.external_urls.spotify}
                           target="_blank"

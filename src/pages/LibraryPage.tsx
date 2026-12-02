@@ -15,6 +15,7 @@ import {
   SpotifyBrowsePanel,
   type SpotifyBrowseTarget,
 } from '../features/spotify/components/SpotifyBrowsePanel';
+import { SpotifyTrackLibraryActions } from '../features/spotify/components/SpotifyLibraryActions';
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useLocalPlayerStore } from '../features/local-library/store/localPlayerStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
@@ -238,6 +239,11 @@ const TrackRow = styled.div`
   & + & {
     border-top: 1px solid rgba(177, 181, 216, 0.07);
   }
+
+  @media (max-width: 600px) {
+    gap: 6px;
+    padding: 8px;
+  }
 `;
 
 const TrackArtwork = styled.div`
@@ -287,6 +293,10 @@ const TrackDuration = styled.span`
   color: #a4a7b5;
   font-variant-numeric: tabular-nums;
   font-size: 0.78rem;
+
+  @media (max-width: 600px) {
+    display: none;
+  }
 `;
 
 const IconButton = styled.button`
@@ -627,7 +637,7 @@ export function LibraryPage() {
           target={browseTarget}
           canPlay={canPlaySpotify}
           onClose={() => setBrowseTarget(null)}
-          onPlayTrack={(track) => void playSpotifyTrack(track)}
+          onPlayTrack={(track, followingTracks) => void playSpotifyTrack(track, followingTracks)}
           onPlayContext={(uri) => void playSpotifyContext(uri)}
           onSelectAlbum={openAlbum}
         />
@@ -727,7 +737,7 @@ export function LibraryPage() {
                     <span>{visibleSavedTracks.length} de {savedTracks.length}</span>
                   </SectionHeading>
                   <TrackList aria-label="Canciones guardadas de Spotify">
-                    {visibleSavedTracks.map((track) => (
+                    {visibleSavedTracks.map((track, index) => (
                       <TrackRow key={track.uri}>
                         <TrackArtwork>
                           {getImageUrl(track.album.images)
@@ -741,11 +751,12 @@ export function LibraryPage() {
                           </span>
                         </TrackText>
                         <TrackDuration>{formatDuration(track.duration_ms / 1000)}</TrackDuration>
+                        <SpotifyTrackLibraryActions track={track} />
                         <IconButton
                           type="button"
                           aria-label={`Reproducir ${track.name} en Spotify`}
                           disabled={!canPlaySpotify || track.is_playable === false}
-                          onClick={() => void playSpotifyTrack(track)}
+                          onClick={() => void playSpotifyTrack(track, visibleSavedTracks.slice(index + 1))}
                         >
                           <Play size={16} fill="currentColor" />
                         </IconButton>
