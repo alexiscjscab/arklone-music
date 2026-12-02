@@ -123,5 +123,8 @@ describe('Spotify library and playlist API', () => {
     expect(results.artists.items).toEqual([]);
     expect(results.playlists.items).toEqual([createdPlaylist]);
     expect(results.playlists.total).toBe(2);
+    const searchUrl = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(searchUrl.searchParams.get('q')).toBe('test');
+    expect(searchUrl.searchParams.get('limit')).toBe('5');
   });
 });

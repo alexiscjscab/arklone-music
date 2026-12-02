@@ -218,18 +218,19 @@ export function addSpotifyPlaylistItems(playlistId: string, uris: string[]) {
   );
 }
 
-export async function searchSpotifyCatalog(query: string) {
+export async function searchSpotifyCatalog(query: string, path?: string) {
   const parameters = new URLSearchParams({
     q: query,
     type: 'track,album,artist,playlist',
     limit: '5',
   });
+  const endpoint = path ?? `/v1/search?${parameters.toString()}`;
   const results = await spotifyGet<{
     tracks: SpotifyPage<SpotifySearchResults['tracks']['items'][number] | null>;
     albums: SpotifyPage<SpotifySearchResults['albums']['items'][number] | null>;
     artists: SpotifyPage<SpotifySearchResults['artists']['items'][number] | null>;
     playlists: SpotifyPage<SpotifySearchResults['playlists']['items'][number] | null>;
-  }>(`/v1/search?${parameters.toString()}`);
+  }>(endpoint);
 
   return {
     tracks: filterNullPageItems(results.tracks),

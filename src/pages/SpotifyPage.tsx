@@ -765,6 +765,7 @@ export function SpotifyPage() {
   const isInitialized = useSpotifyStore((state) => state.isInitialized);
   const isSearching = useSpotifyStore((state) => state.isSearching);
   const isLoadingMorePlaylists = useSpotifyStore((state) => state.isLoadingMorePlaylists);
+  const isLoadingMoreSearchTracks = useSpotifyStore((state) => state.isLoadingMoreSearchTracks);
   const isCreatingPlaylist = useSpotifyStore((state) => state.isCreatingPlaylist);
   const connectionStatus = useSpotifyStore((state) => state.connectionStatus);
   const sdkStatus = useSpotifyStore((state) => state.sdkStatus);
@@ -783,6 +784,7 @@ export function SpotifyPage() {
   const disconnect = useSpotifyStore((state) => state.disconnect);
   const search = useSpotifyStore((state) => state.search);
   const loadMorePlaylists = useSpotifyStore((state) => state.loadMorePlaylists);
+  const loadMoreSearchTracks = useSpotifyStore((state) => state.loadMoreSearchTracks);
   const createPlaylist = useSpotifyStore((state) => state.createPlaylist);
   const playTrack = useSpotifyStore((state) => state.playTrack);
   const playContext = useSpotifyStore((state) => state.playContext);
@@ -983,6 +985,15 @@ export function SpotifyPage() {
                     ))}
                   </ItemList>
                 ) : <EmptyMessage>No se encontraron canciones.</EmptyMessage>}
+                {searchResults.tracks.next && (
+                  <LoadMoreButton
+                    type="button"
+                    disabled={isSearching || isLoadingMoreSearchTracks}
+                    onClick={() => void loadMoreSearchTracks()}
+                  >
+                    {isLoadingMoreSearchTracks ? 'Cargando canciones…' : 'Mostrar más canciones'}
+                  </LoadMoreButton>
+                )}
               </ResultSection>
 
               <ResultSection>

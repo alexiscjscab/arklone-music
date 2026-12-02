@@ -45,6 +45,7 @@ interface SpotifyState {
   isInitializing: boolean;
   isInitialized: boolean;
   isLoadingMorePlaylists: boolean;
+  isLoadingMoreSearchTracks: boolean;
   isLoadingMoreSavedTracks: boolean;
   isSearching: boolean;
   connectionStatus: SpotifyConnectionStatus;
@@ -73,6 +74,7 @@ interface SpotifyState {
   connect: () => Promise<void>;
   disconnect: () => void;
   loadMorePlaylists: () => Promise<void>;
+  loadMoreSearchTracks: () => Promise<void>;
   loadMoreSavedTracks: () => Promise<void>;
   search: (query: string) => Promise<void>;
   refreshFavoriteStatuses: (uris: string[]) => Promise<void>;
@@ -145,9 +147,23 @@ function getPlaybackQueueIndex(
   currentIndex: number,
 ) {
   const currentTrackUri = playbackState?.track_window.current_track?.uri;
-  return currentTrackUri
-    ? queue.findIndex((track, index) => index >= currentIndex && track.uri === currentTrackUri)
-    : -1;
+  if (!currentTrackUri) {
+    return -1;
+  }
+
+  let closestIndex = -1;
+  for (let index = 0; index < queue.length; index += 1) {
+    if (
+      queue[index].uri === currentTrackUri
+      && (
+        closestIndex < 0
+        || Math.abs(index - currentIndex) < Math.abs(closestIndex - currentIndex)
+      )
+    ) {
+      closestIndex = index;
+    }
+  }
+  return closestIndex;
 }
 
 async function loadSpotifyLibrary() {
@@ -247,6 +263,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
   isInitializing: false,
   isInitialized: false,
   isLoadingMorePlaylists: false,
+  isLoadingMoreSearchTracks: false,
   isLoadingMoreSavedTracks: false,
   isSearching: false,
   connectionStatus: 'disconnected',
@@ -354,6 +371,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       isInitialized: true,
       connectionStatus: 'disconnected',
       isSearching: false,
+      isLoadingMoreSearchTracks: false,
       isLoadingMoreSavedTracks: false,
       sdkStatus: 'idle',
       profile: null,
@@ -443,11 +461,16 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     const requestId = ++searchRequestId;
 
     if (!normalizedQuery) {
-      set({ searchResults: null, spotifyError: null, isSearching: false });
+      set({
+        searchResults: null,
+        spotifyError: null,
+        isSearching: false,
+        isLoadingMoreSearchTracks: false,
+      });
       return;
     }
 
-    set({ isSearching: true, spotifyError: null });
+    set({ isSearching: true, isLoadingMoreSearchTracks: false, spotifyError: null });
 
     try {
       const searchResults = await searchSpotifyCatalog(normalizedQuery);
@@ -469,6 +492,56 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     } finally {
       if (requestId === searchRequestId) {
         set({ isSearching: false });
+      }
+    }
+  },
+  loadMoreSearchTracks: async () => {
+    const results = get().searchResults;
+    const next = results?.tracks.next;
+    if (!results || !next || get().isLoadingMoreSearchTracks) {
+      return;
+    }
+
+    const requestId = searchRequestId;
+    set({ isLoadingMoreSearchTracks: true, spotifyError: null });
+
+    try {
+      const page = await searchSpotifyCatalog('', getPathFromNext(next));
+      if (requestId !== searchRequestId) {
+        return;
+      }
+
+      const currentResults = get().searchResults;
+      if (!currentResults || currentResults.tracks.next !== next) {
+        return;
+      }
+
+      const existingUris = new Set(currentResults.tracks.items.map(({ uri }) => uri));
+      const newTracks = page.tracks.items.filter(({ uri }) => {
+        if (existingUris.has(uri)) {
+          return false;
+        }
+
+        existingUris.add(uri);
+        return true;
+      });
+      set({
+        searchResults: {
+          ...currentResults,
+          tracks: {
+            ...page.tracks,
+            items: [...currentResults.tracks.items, ...newTracks],
+          },
+        },
+      });
+      await get().refreshFavoriteStatuses(newTracks.map(({ uri }) => uri));
+    } catch (error) {
+      if (requestId === searchRequestId) {
+        set({ spotifyError: getUserFacingError(error) });
+      }
+    } finally {
+      if (requestId === searchRequestId) {
+        set({ isLoadingMoreSearchTracks: false });
       }
     }
   },
@@ -794,14 +867,11 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     }
 
     try {
-      const { playbackQueue, playbackQueueIndex, playbackState } = get();
-      if (playbackQueue.length > 0) {
-        const targetIndex = (playbackState?.position ?? 0) > 3000
-          ? playbackQueueIndex
-          : playbackQueueIndex - 1;
-        if (targetIndex >= 0) {
-          await startQueueAt(targetIndex);
-        }
+      const { playbackQueue, playbackQueueIndex } = get();
+      if (playbackQueue.length > 0 && playbackQueueIndex > 0) {
+        await startQueueAt(playbackQueueIndex - 1);
+      } else if (playbackQueue.length > 0) {
+        await startQueueAt(0);
       } else {
         await playerEngine.previousTrack();
       }

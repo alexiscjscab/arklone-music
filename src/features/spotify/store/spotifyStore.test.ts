@@ -1,26 +1,46 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackSourceStore } from '../../../core/player/playbackSourceStore';
 import { useSpotifyStore } from './spotifyStore';
-import { startSpotifyPlayback } from '../services/spotifyApi';
-import type { SpotifyTrack } from '../types';
+import { getPathFromNext, searchSpotifyCatalog, startSpotifyPlayback } from '../services/spotifyApi';
+import type { SpotifySearchResults, SpotifyTrack } from '../types';
 
-const { playerMock } = vi.hoisted(() => ({
-  playerMock: {
-    connect: vi.fn(async (handlers: { onReady: (deviceId: string) => void }) => {
-      handlers.onReady('device-id');
-    }),
-    disconnect: vi.fn(),
-    activateElement: vi.fn(async () => {}),
-    togglePlay: vi.fn(async () => {}),
-    play: vi.fn(async () => {}),
-    pause: vi.fn(async () => {}),
-    nextTrack: vi.fn(async () => {}),
-    previousTrack: vi.fn(async () => {}),
-    getCurrentState: vi.fn(async () => null),
-    seek: vi.fn(async () => {}),
-    setVolume: vi.fn(async () => {}),
-  },
-}));
+const { playerMock } = vi.hoisted(() => {
+  type PlaybackTrack = {
+    id: string | null;
+    name: string;
+    uri: string;
+    artists: { name: string }[];
+    album: { images: { url: string; height: number | null; width: number | null }[] };
+  };
+  type PlaybackState = {
+    paused: boolean;
+    position: number;
+    duration: number;
+    track_window: {
+      current_track: PlaybackTrack | null;
+      previous_tracks?: PlaybackTrack[];
+      next_tracks?: PlaybackTrack[];
+    };
+  };
+
+  return {
+    playerMock: {
+      connect: vi.fn(async (handlers: { onReady: (deviceId: string) => void }) => {
+        handlers.onReady('device-id');
+      }),
+      disconnect: vi.fn(),
+      activateElement: vi.fn(async () => {}),
+      togglePlay: vi.fn(async () => {}),
+      play: vi.fn(async () => {}),
+      pause: vi.fn(async () => {}),
+      nextTrack: vi.fn(async () => {}),
+      previousTrack: vi.fn(async () => {}),
+      getCurrentState: vi.fn(async (): Promise<PlaybackState | null> => null),
+      seek: vi.fn(async () => {}),
+      setVolume: vi.fn(async () => {}),
+    },
+  };
+});
 
 vi.mock('../services/spotifyPlayerEngine', () => ({
   SpotifyPlayerEngine: vi.fn(function () {
@@ -106,6 +126,7 @@ beforeEach(() => {
     playbackQueueIndex: 0,
     playbackQueueWindowEnd: 0,
     isReorderingQueue: false,
+    isLoadingMoreSearchTracks: false,
     playbackError: null,
   });
   usePlaybackSourceStore.setState({ activeSource: null });
@@ -113,6 +134,63 @@ beforeEach(() => {
 });
 
 describe('Spotify playback queue behavior', () => {
+  it('loads more search tracks and appends the next page without duplicates', async () => {
+    const firstTrack = makeTrack('first');
+    const nextTrack = makeTrack('next');
+    const emptyPage = { items: [], next: null, total: 0 };
+    const nextResults: SpotifySearchResults = {
+      tracks: { items: [nextTrack], next: null, total: 2 },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    };
+    const currentResults: SpotifySearchResults = {
+      tracks: {
+        items: [firstTrack],
+        next: 'https://api.spotify.com/v1/search?offset=20',
+        total: 2,
+      },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    };
+    vi.mocked(getPathFromNext).mockReturnValue('/v1/search?offset=20');
+    vi.mocked(searchSpotifyCatalog).mockResolvedValue(nextResults);
+    useSpotifyStore.setState({ searchResults: currentResults });
+
+    await useSpotifyStore.getState().loadMoreSearchTracks();
+
+    expect(searchSpotifyCatalog).toHaveBeenCalledWith('', '/v1/search?offset=20');
+    expect(useSpotifyStore.getState().searchResults?.tracks.items).toEqual([
+      firstTrack,
+      nextTrack,
+    ]);
+  });
+
+  it('updates the queue index when Spotify reports a track before the current index', async () => {
+    const queue = ['one', 'two', 'three'].map(makeTrack);
+    await initializePlayer();
+    await useSpotifyStore.getState().playTrack(queue[2], queue, 2);
+    playerMock.getCurrentState.mockResolvedValue({
+      paused: false,
+      position: 1000,
+      duration: 180_000,
+      track_window: {
+        current_track: {
+          id: 'two',
+          name: 'Song two',
+          uri: 'spotify:track:two',
+          artists: [{ name: 'Artist' }],
+          album: { images: [] },
+        },
+      },
+    });
+
+    await useSpotifyStore.getState().syncPlaybackState();
+
+    expect(useSpotifyStore.getState().playbackQueueIndex).toBe(1);
+  });
+
   it('starts a selected playlist song and can navigate to items before it', async () => {
     const queue = ['one', 'two', 'three', 'four'].map(makeTrack);
     await initializePlayer();
@@ -127,7 +205,7 @@ describe('Spotify playback queue behavior', () => {
     useSpotifyStore.setState({
       playbackState: {
         paused: false,
-        position: 1000,
+        position: 60_000,
         duration: 180_000,
         track_window: { current_track: null },
       },

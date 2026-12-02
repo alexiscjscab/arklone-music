@@ -34,6 +34,7 @@ Reproductor web para escuchar música local y explorar/reproducir contenido de S
 - Autorización mediante OAuth 2.0 Authorization Code con PKCE.
 - Consulta de perfil, playlists, canciones y álbumes guardados, y artistas seguidos.
 - Búsqueda de canciones, álbumes, artistas y playlists.
+- Resultados de canciones paginados con opción para cargar más.
 - Reproducción desde una canción seleccionada en un álbum o playlist, con continuidad hacia las canciones anteriores y siguientes.
 - Favoritos de canciones, álbumes, artistas y playlists, sincronizados con la biblioteca de Spotify.
 - Creación de playlists privadas y agregado de canciones desde los resultados o el detalle de un álbum.
