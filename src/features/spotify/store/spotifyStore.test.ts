@@ -122,7 +122,9 @@ beforeEach(() => {
     sdkStatus: 'idle',
     deviceId: null,
     playbackState: null,
+    searchResultsQuery: null,
     playbackQueue: [],
+    playbackQueueSearchQuery: null,
     playbackQueueIndex: 0,
     playbackQueueWindowEnd: 0,
     isReorderingQueue: false,
@@ -165,6 +167,87 @@ describe('Spotify playback queue behavior', () => {
       firstTrack,
       nextTrack,
     ]);
+    expect(useSpotifyStore.getState().playbackQueue).toEqual([]);
+  });
+
+  it('extends the active queue when more tracks come from its search', async () => {
+    const firstTrack = makeTrack('first');
+    const nextTrack = makeTrack('next');
+    const emptyPage = { items: [], next: null, total: 0 };
+    const currentResults: SpotifySearchResults = {
+      tracks: {
+        items: [firstTrack],
+        next: 'https://api.spotify.com/v1/search?offset=5',
+        total: 2,
+      },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    };
+    const nextResults: SpotifySearchResults = {
+      tracks: { items: [nextTrack], next: null, total: 2 },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    };
+    vi.mocked(getPathFromNext).mockReturnValue('/v1/search?offset=5');
+    vi.mocked(searchSpotifyCatalog).mockResolvedValue(nextResults);
+    useSpotifyStore.setState({
+      searchResults: currentResults,
+      searchResultsQuery: 'flemita',
+    });
+    await initializePlayer();
+    await useSpotifyStore.getState().playTrack(
+      firstTrack,
+      currentResults.tracks.items,
+      0,
+      undefined,
+      'flemita',
+    );
+    const playbackRequestsBeforeLoadingMore = vi.mocked(startSpotifyPlayback).mock.calls.length;
+
+    await useSpotifyStore.getState().loadMoreSearchTracks();
+
+    expect(useSpotifyStore.getState().playbackQueue.map(({ uri }) => uri)).toEqual([
+      firstTrack.uri,
+      nextTrack.uri,
+    ]);
+    expect(useSpotifyStore.getState().playbackQueueIndex).toBe(0);
+    expect(vi.mocked(startSpotifyPlayback).mock.calls).toHaveLength(playbackRequestsBeforeLoadingMore);
+  });
+
+  it('does not extend the active queue when it came from a different source', async () => {
+    const searchTrack = makeTrack('search');
+    const otherTrack = makeTrack('other');
+    const nextTrack = makeTrack('next');
+    const emptyPage = { items: [], next: null, total: 0 };
+    const currentResults: SpotifySearchResults = {
+      tracks: {
+        items: [searchTrack],
+        next: 'https://api.spotify.com/v1/search?offset=5',
+        total: 2,
+      },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    };
+    vi.mocked(getPathFromNext).mockReturnValue('/v1/search?offset=5');
+    vi.mocked(searchSpotifyCatalog).mockResolvedValue({
+      tracks: { items: [nextTrack], next: null, total: 2 },
+      albums: emptyPage,
+      artists: emptyPage,
+      playlists: emptyPage,
+    });
+    useSpotifyStore.setState({
+      searchResults: currentResults,
+      searchResultsQuery: 'flemita',
+      playbackQueue: [otherTrack],
+      playbackQueueIndex: 0,
+    });
+
+    await useSpotifyStore.getState().loadMoreSearchTracks();
+
+    expect(useSpotifyStore.getState().playbackQueue).toEqual([otherTrack]);
   });
 
   it('updates the queue index when Spotify reports a track before the current index', async () => {

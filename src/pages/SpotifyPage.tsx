@@ -775,6 +775,7 @@ export function SpotifyPage() {
   const savedAlbums = useSpotifyStore((state) => state.savedAlbums);
   const followedArtists = useSpotifyStore((state) => state.followedArtists);
   const searchResults = useSpotifyStore((state) => state.searchResults);
+  const searchResultsQuery = useSpotifyStore((state) => state.searchResultsQuery);
   const playbackState = useSpotifyStore((state) => state.playbackState);
   const deviceId = useSpotifyStore((state) => state.deviceId);
   const spotifyError = useSpotifyStore((state) => state.spotifyError);
@@ -977,7 +978,13 @@ export function SpotifyPage() {
                           type="button"
                           aria-label={`Reproducir ${track.name} en Spotify`}
                           disabled={track.is_playable === false || sdkStatus !== 'ready'}
-                          onClick={() => void playTrack(track, searchResults.tracks.items, index)}
+                          onClick={() => void playTrack(
+                            track,
+                            searchResults.tracks.items,
+                            index,
+                            undefined,
+                            searchResultsQuery ?? undefined,
+                          )}
                         >
                           <Play size={16} fill="currentColor" />
                         </PlayTrackButton>

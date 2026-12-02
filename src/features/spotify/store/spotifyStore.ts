@@ -61,8 +61,10 @@ interface SpotifyState {
   favoriteActionUris: string[];
   isCreatingPlaylist: boolean;
   searchResults: SpotifySearchResults | null;
+  searchResultsQuery: string | null;
   playbackState: SpotifyPlaybackState | null;
   playbackQueue: SpotifyTrack[];
+  playbackQueueSearchQuery: string | null;
   playbackQueueIndex: number;
   playbackQueueWindowEnd: number;
   isReorderingQueue: boolean;
@@ -83,6 +85,7 @@ interface SpotifyState {
     queue?: SpotifyTrack[],
     queueIndex?: number,
     contextUri?: string,
+    searchQuery?: string,
   ) => Promise<void>;
   toggleFavorite: (uri: string, item: SpotifyLibraryItem) => Promise<void>;
   createPlaylist: (name: string) => Promise<SpotifyPlaylist | null>;
@@ -279,8 +282,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
   favoriteActionUris: [],
   isCreatingPlaylist: false,
   searchResults: null,
+  searchResultsQuery: null,
   playbackState: null,
   playbackQueue: [],
+  playbackQueueSearchQuery: null,
   playbackQueueIndex: 0,
   playbackQueueWindowEnd: 0,
   isReorderingQueue: false,
@@ -385,8 +390,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       favoriteActionUris: [],
       isCreatingPlaylist: false,
       searchResults: null,
+      searchResultsQuery: null,
       playbackState: null,
       playbackQueue: [],
+      playbackQueueSearchQuery: null,
       playbackQueueIndex: 0,
       playbackQueueWindowEnd: 0,
       isReorderingQueue: false,
@@ -463,6 +470,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     if (!normalizedQuery) {
       set({
         searchResults: null,
+        searchResultsQuery: null,
         spotifyError: null,
         isSearching: false,
         isLoadingMoreSearchTracks: false,
@@ -475,7 +483,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     try {
       const searchResults = await searchSpotifyCatalog(normalizedQuery);
       if (requestId === searchRequestId) {
-        set({ searchResults });
+        set({ searchResults, searchResultsQuery: normalizedQuery });
         const uris = [
           ...searchResults.tracks.items,
           ...searchResults.albums.items,
@@ -516,6 +524,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
         return;
       }
 
+      const state = get();
       const existingUris = new Set(currentResults.tracks.items.map(({ uri }) => uri));
       const newTracks = page.tracks.items.filter(({ uri }) => {
         if (existingUris.has(uri)) {
@@ -525,6 +534,21 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
         existingUris.add(uri);
         return true;
       });
+      const shouldExtendPlaybackQueue = (
+        state.playbackQueueSearchQuery !== null
+        && state.playbackQueueSearchQuery === state.searchResultsQuery
+      );
+      const queuedUris = new Set(state.playbackQueue.map(({ uri }) => uri));
+      const queueTracksToAppend = shouldExtendPlaybackQueue
+        ? newTracks.filter(({ uri, is_playable }) => {
+          if (is_playable === false || queuedUris.has(uri)) {
+            return false;
+          }
+
+          queuedUris.add(uri);
+          return true;
+        })
+        : [];
       set({
         searchResults: {
           ...currentResults,
@@ -533,6 +557,9 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
             items: [...currentResults.tracks.items, ...newTracks],
           },
         },
+        ...(shouldExtendPlaybackQueue
+          ? { playbackQueue: [...state.playbackQueue, ...queueTracksToAppend] }
+          : {}),
       });
       await get().refreshFavoriteStatuses(newTracks.map(({ uri }) => uri));
     } catch (error) {
@@ -567,7 +594,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       set({ spotifyError: getUserFacingError(error) });
     }
   },
-  playTrack: async (track, queue, queueIndex, contextUri) => {
+  playTrack: async (track, queue, queueIndex, contextUri, searchQuery) => {
     const deviceId = get().deviceId;
     const engine = playerEngine;
 
@@ -598,6 +625,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       const activation = engine.activateElement();
       set({
         playbackQueue: queueTracks,
+        playbackQueueSearchQuery: searchQuery ?? null,
         playbackQueueIndex: selectedIndex,
         playbackQueueWindowEnd: selectedIndex + MAX_PLAYBACK_BATCH_SIZE,
         playbackError: null,
@@ -763,6 +791,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       });
       set({
         playbackQueue: queue ?? [],
+        playbackQueueSearchQuery: null,
         playbackQueueIndex: 0,
         playbackQueueWindowEnd: queue?.length ?? 0,
       });
