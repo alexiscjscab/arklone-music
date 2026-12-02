@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  ListMusic,
   Pause,
   Play,
   Repeat2,
@@ -202,16 +203,12 @@ const TrackMeta = styled.p`
 
 const Controls = styled.div`
   min-width: 0;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   grid-column: 2;
   grid-row: 1;
-
-  @media (max-width: 600px) {
-    grid-column: 2;
-    grid-row: 1;
-  }
 `;
 
 const ControlRow = styled.div<{ $isSpotify: boolean }>`
@@ -250,6 +247,73 @@ const ControlButton = styled.button<{ $active?: boolean }>`
     cursor: default;
     opacity: 0.38;
   }
+`;
+
+const QueuePanel = styled.div`
+  position: absolute;
+  right: 12px;
+  bottom: calc(100% + 10px);
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(65vh, 420px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid rgba(177, 181, 216, 0.16);
+  border-radius: 14px;
+  background: rgba(17, 19, 31, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(20px);
+`;
+
+const QueueSection = styled.section`
+  & + & {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(177, 181, 216, 0.1);
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    color: #a98aff;
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  p {
+    margin: 0;
+    padding: 5px 0;
+    color: #aeb1bf;
+    font-size: 0.8rem;
+  }
+`;
+
+const QueueTrack = styled.div`
+  min-width: 0;
+  padding: 6px 0;
+
+  strong,
+  span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    color: #e5e6ef;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+
+  span {
+    margin-top: 3px;
+    color: #85899a;
+    font-size: 0.72rem;
+  }
+`;
+
+const QueueButton = styled(ControlButton)`
+  flex: 0 0 auto;
 `;
 
 const PlayButton = styled(ControlButton)`
@@ -376,8 +440,10 @@ function formatTime(seconds: number) {
 }
 
 export function PlayerBar() {
+  const [isQueueOpen, setIsQueueOpen] = useState(false);
   const activeSource = usePlaybackSourceStore((state) => state.activeSource);
   const currentTrackId = useLocalPlayerStore((state) => state.currentTrackId);
+  const localTracks = useLocalLibraryStore((state) => state.tracks);
   const localTrack = useLocalLibraryStore((state) => (
     state.tracks.find(({ id }) => id === currentTrackId) ?? null
   ));
@@ -407,6 +473,29 @@ export function PlayerBar() {
   const setSpotifyVolume = useSpotifyStore((state) => state.setVolume);
   const spotifyTrack = spotifyPlaybackState?.track_window.current_track;
   const isSpotify = activeSource === 'spotify';
+  const localTrackIndex = localTracks.findIndex(({ id }) => id === currentTrackId);
+  const previousQueue = isSpotify
+    ? (spotifyPlaybackState?.track_window.previous_tracks ?? []).map((track) => ({
+      id: track.uri,
+      name: track.name,
+      artist: track.artists.map(({ name }) => name).join(', '),
+    }))
+    : localTracks.slice(0, Math.max(localTrackIndex, 0)).map((track) => ({
+      id: track.id,
+      name: track.title,
+      artist: track.artist,
+    }));
+  const nextQueue = isSpotify
+    ? (spotifyPlaybackState?.track_window.next_tracks ?? []).map((track) => ({
+      id: track.uri,
+      name: track.name,
+      artist: track.artists.map(({ name }) => name).join(', '),
+    }))
+    : localTracks.slice(Math.max(localTrackIndex + 1, 0)).map((track) => ({
+      id: track.id,
+      name: track.title,
+      artist: track.artist,
+    }));
 
   useEffect(() => {
     if (!isSpotify) {
@@ -571,6 +660,16 @@ export function PlayerBar() {
             </ControlButton>
           )}
         </ControlRow>
+        <QueueButton
+          type="button"
+          aria-label="Cola de reproducción"
+          aria-expanded={isQueueOpen}
+          aria-controls="playback-queue"
+          $active={isQueueOpen}
+          onClick={() => setIsQueueOpen((isOpen) => !isOpen)}
+        >
+          <ListMusic size={17} />
+        </QueueButton>
       </Controls>
 
       <ProgressRow>
@@ -602,6 +701,32 @@ export function PlayerBar() {
           onChange={(event) => setVolume(Number(event.currentTarget.value))}
         />
       </Utilities>
+      {isQueueOpen && (
+        <QueuePanel id="playback-queue" aria-label="Cola de reproducción">
+          <QueueSection>
+            <h2>Anteriores</h2>
+            {previousQueue.length > 0
+              ? previousQueue.map((track) => (
+                <QueueTrack key={track.id}>
+                  <strong>{track.name}</strong>
+                  <span>{track.artist}</span>
+                </QueueTrack>
+              ))
+              : <p>No hay canciones anteriores.</p>}
+          </QueueSection>
+          <QueueSection>
+            <h2>Siguientes</h2>
+            {nextQueue.length > 0
+              ? nextQueue.map((track) => (
+                <QueueTrack key={track.id}>
+                  <strong>{track.name}</strong>
+                  <span>{track.artist}</span>
+                </QueueTrack>
+              ))
+              : <p>No hay canciones siguientes.</p>}
+          </QueueSection>
+        </QueuePanel>
+      )}
     </Bar>
   );
 }

@@ -17,6 +17,20 @@ const playingState: SpotifyPlaybackState = {
       artists: [{ name: 'Artista de prueba' }],
       album: { images: [] },
     },
+    previous_tracks: [{
+      id: 'previous-id',
+      name: 'Canción anterior',
+      uri: 'spotify:track:previous-id',
+      artists: [{ name: 'Artista anterior' }],
+      album: { images: [] },
+    }],
+    next_tracks: [{
+      id: 'next-id',
+      name: 'Canción siguiente',
+      uri: 'spotify:track:next-id',
+      artists: [{ name: 'Artista siguiente' }],
+      album: { images: [] },
+    }],
   },
 };
 
@@ -87,5 +101,18 @@ describe('PlayerBar Spotify progress', () => {
     });
 
     expect(getProgressValue()).toBe('1.5');
+  });
+
+  it('shows previous and upcoming tracks in the playback queue', async () => {
+    render(<PlayerBar />);
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Cola de reproducción' }).click();
+    });
+
+    expect(screen.getByText('Anteriores')).toBeTruthy();
+    expect(screen.getByText('Canción anterior')).toBeTruthy();
+    expect(screen.getByText('Siguientes')).toBeTruthy();
+    expect(screen.getByText('Canción siguiente')).toBeTruthy();
   });
 });

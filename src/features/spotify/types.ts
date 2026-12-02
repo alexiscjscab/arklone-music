@@ -105,5 +105,7 @@ export interface SpotifyPlaybackState {
   duration: number;
   track_window: {
     current_track: SpotifyPlaybackTrack | null;
+    previous_tracks?: SpotifyPlaybackTrack[];
+    next_tracks?: SpotifyPlaybackTrack[];
   };
 }

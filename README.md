@@ -35,6 +35,7 @@ Reproductor web para escuchar música local y explorar/reproducir contenido de S
 - Consulta de perfil, playlists, canciones y álbumes guardados, y artistas seguidos.
 - Búsqueda de catálogo y navegación por playlists, álbumes y artistas.
 - Reproducción con Spotify Web Playback SDK y controles compatibles.
+- Vista de canciones anteriores y siguientes en la cola de reproducción.
 - Visualización de errores de autenticación, permisos, conectividad y reproducción.
 
 El acceso a las funciones de Spotify depende de los permisos y las condiciones vigentes de la plataforma. El Web Playback SDK requiere una cuenta Spotify Premium.
@@ -167,12 +168,12 @@ sequenceDiagram
     App->>Auth: Valida state y entrega code_verifier
     Auth->>Spotify: Intercambia code por tokens
     Auth-->>App: Access token en memoria
-    Auth->>Auth: Refresh token en sessionStorage
+    Auth->>Auth: Refresh token en localStorage
     App->>API: Consulta biblioteca con Bearer token
     App->>SDK: Inicializa reproductor con token bajo demanda
 ```
 
-El `state` se comprueba al regresar del proveedor y los parámetros del callback se eliminan de la URL. El token de acceso vive en memoria; el refresh token se conserva en `sessionStorage` y se borra al desconectar.
+El `state` se comprueba al regresar del proveedor y los parámetros del callback se eliminan de la URL. El token de acceso vive en memoria; el refresh token se conserva en `localStorage` para restaurar la sesión tras recargar y se borra al desconectar.
 
 ## Estructura del proyecto
 
@@ -265,7 +266,7 @@ ARKLONE MUSIC es una SPA estática; para esta versión no necesita backend.
 ## Datos, privacidad y límites conocidos
 
 - **Biblioteca local:** archivos y playlists se guardan en IndexedDB para el origen del sitio. No se suben a un backend ni se sincronizan entre dispositivos. Borrar los datos del sitio puede eliminarlos.
-- **Sesión Spotify:** el access token permanece en memoria y el refresh token en `sessionStorage`. La sesión es propia de esa pestaña del navegador.
+- **Sesión Spotify:** el access token permanece en memoria y el refresh token en `localStorage` de este navegador. La sesión se restaura al recargar la aplicación y se borra al desconectar.
 - **Reproducción Spotify:** depende de Premium, la región, el catálogo, los permisos OAuth y la disponibilidad del SDK.
 - **Formatos locales:** la reproducción final depende de los formatos que soporte el navegador. La lectura de metadatos puede no estar disponible para todos los archivos.
 - **Visualizador:** la fuente local utiliza análisis Web Audio cuando está soportado; Spotify muestra una animación visual sin acceso al espectro de audio del stream.

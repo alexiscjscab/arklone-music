@@ -91,6 +91,21 @@ function isTokenResponse(payload: unknown): payload is TokenResponse {
     && typeof payload.expires_in === 'number';
 }
 
+function getStoredRefreshToken() {
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+  if (refreshToken) {
+    return refreshToken;
+  }
+
+  const legacyRefreshToken = sessionStorage.getItem(REFRESH_TOKEN_KEY);
+  if (legacyRefreshToken) {
+    localStorage.setItem(REFRESH_TOKEN_KEY, legacyRefreshToken);
+    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+  }
+
+  return legacyRefreshToken;
+}
+
 class SpotifyAuthService {
   private accessToken: string | null = null;
   private accessTokenExpiresAt = 0;
@@ -163,7 +178,7 @@ class SpotifyAuthService {
   }
 
   async restoreSession() {
-    if (!sessionStorage.getItem(REFRESH_TOKEN_KEY)) {
+    if (!getStoredRefreshToken()) {
       return null;
     }
 
@@ -191,6 +206,7 @@ class SpotifyAuthService {
   disconnect() {
     this.accessToken = null;
     this.accessTokenExpiresAt = 0;
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
     sessionStorage.removeItem(REFRESH_TOKEN_KEY);
     sessionStorage.removeItem(CODE_VERIFIER_KEY);
     sessionStorage.removeItem(OAUTH_STATE_KEY);
@@ -211,7 +227,7 @@ class SpotifyAuthService {
 
   private async refreshAccessToken() {
     const { clientId } = getConfiguration();
-    const refreshToken = sessionStorage.getItem(REFRESH_TOKEN_KEY);
+    const refreshToken = getStoredRefreshToken();
 
     if (!clientId || !refreshToken) {
       this.accessToken = null;
@@ -252,7 +268,8 @@ class SpotifyAuthService {
     const refreshToken = payload.refresh_token ?? previousRefreshToken;
 
     if (refreshToken) {
-      sessionStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+      localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+      sessionStorage.removeItem(REFRESH_TOKEN_KEY);
     }
   }
 
