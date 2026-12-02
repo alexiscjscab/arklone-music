@@ -13,6 +13,7 @@ import {
   removeLibraryItem,
   saveLibraryItem,
   searchSpotifyCatalog,
+  startSpotifyContext,
   startSpotifyPlayback,
 } from './spotifyApi';
 
@@ -86,6 +87,20 @@ describe('Spotify library and playlist API', () => {
 
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
       uris: ['spotify:track:first', 'spotify:track:next'],
+      position_ms: 0,
+    });
+  });
+
+  it('starts a Spotify context from the selected track', async () => {
+    await startSpotifyContext(
+      'spotify:playlist:playlist-id',
+      'device-id',
+      'spotify:track:selected',
+    );
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      context_uri: 'spotify:playlist:playlist-id',
+      offset: { uri: 'spotify:track:selected' },
     });
   });
 

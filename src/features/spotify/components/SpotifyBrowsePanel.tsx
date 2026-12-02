@@ -35,8 +35,13 @@ interface SpotifyBrowsePanelProps {
   target: SpotifyBrowseTarget;
   canPlay: boolean;
   onClose: () => void;
-  onPlayTrack: (track: SpotifyTrack, followingTracks: SpotifyTrack[]) => void;
-  onPlayContext: (contextUri: string) => void;
+  onPlayTrack: (
+    track: SpotifyTrack,
+    queue: SpotifyTrack[],
+    queueIndex: number,
+    contextUri: string,
+  ) => void;
+  onPlayContext: (contextUri: string, queue: SpotifyTrack[]) => void;
   onSelectAlbum: (album: SpotifyAlbum) => void;
 }
 
@@ -380,12 +385,15 @@ export function SpotifyBrowsePanel({
   const [albums, setAlbums] = useState<SpotifyAlbum[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isBuildingQueue, setIsBuildingQueue] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const completeTrackList = useRef<SpotifyTrack[] | null>(null);
   const refreshFavoriteStatuses = useSpotifyStore((state) => state.refreshFavoriteStatuses);
 
   useEffect(() => {
     const currentRequestId = ++requestId.current;
+    completeTrackList.current = null;
     setTracks([]);
     setAlbums([]);
     setNext(null);
@@ -479,6 +487,63 @@ export function SpotifyBrowsePanel({
     }
   }
 
+  async function getCompleteTrackList() {
+    if (target.kind === 'artist') {
+      return [];
+    }
+
+    if (completeTrackList.current) {
+      return completeTrackList.current;
+    }
+
+    let completeTracks = [...tracks];
+    let nextPath = next;
+
+    while (nextPath) {
+      const path = getPathFromNext(nextPath);
+      if (target.kind === 'playlist') {
+        const page = await getPlaylistItems(target.item.id, path);
+        completeTracks = [...completeTracks, ...getPlayablePlaylistTracks(page.items)];
+        nextPath = page.next;
+      } else {
+        const page = await getAlbumTracks(target.item.id, path);
+        completeTracks = [
+          ...completeTracks,
+          ...page.items.map((track: SpotifyAlbumTrack) => ({ ...track, album: target.item })),
+        ];
+        nextPath = page.next;
+      }
+    }
+
+    completeTrackList.current = completeTracks;
+    return completeTracks;
+  }
+
+  async function handlePlayTrack(track: SpotifyTrack, index: number) {
+    setIsBuildingQueue(true);
+    setError(null);
+    try {
+      const completeTracks = await getCompleteTrackList();
+      onPlayTrack(track, completeTracks, index, target.item.uri);
+    } catch (loadError) {
+      setError(getBrowseError(loadError, target));
+    } finally {
+      setIsBuildingQueue(false);
+    }
+  }
+
+  async function handlePlayContext() {
+    setIsBuildingQueue(true);
+    setError(null);
+    try {
+      onPlayContext(target.item.uri, await getCompleteTrackList());
+    } catch (loadError) {
+      setError(getBrowseError(loadError, target));
+    } finally {
+      setIsBuildingQueue(false);
+    }
+  }
+
   const title = target.item.name;
   const subtitle = target.kind === 'playlist'
     ? target.item.description || 'Playlist de Spotify'
@@ -515,11 +580,11 @@ export function SpotifyBrowsePanel({
           />
           <ActionButton
             type="button"
-            disabled={!canPlay}
-            onClick={() => onPlayContext(target.item.uri)}
+            disabled={!canPlay || isBuildingQueue}
+            onClick={() => void handlePlayContext()}
           >
-            <Play size={15} fill="currentColor" />
-            Reproducir
+            {isBuildingQueue ? <Disc3 size={15} /> : <Play size={15} fill="currentColor" />}
+            {isBuildingQueue ? 'Preparando cola…' : 'Reproducir'}
           </ActionButton>
           {target.kind === 'playlist' && (
             <ExternalLink
@@ -559,8 +624,8 @@ export function SpotifyBrowsePanel({
               <PlayButton
                 type="button"
                 aria-label={`Reproducir ${track.name} en Spotify`}
-                disabled={!canPlay || track.is_playable === false}
-                onClick={() => onPlayTrack(track, tracks.slice(index + 1))}
+                disabled={!canPlay || isBuildingQueue || track.is_playable === false}
+                onClick={() => void handlePlayTrack(track, index)}
               >
                 <Play size={16} fill="currentColor" />
               </PlayButton>

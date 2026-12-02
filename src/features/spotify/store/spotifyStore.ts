@@ -38,6 +38,7 @@ import type {
 
 type SpotifyConnectionStatus = 'disconnected' | 'connected';
 type SpotifySdkStatus = 'idle' | 'connecting' | 'ready' | 'error';
+const MAX_PLAYBACK_BATCH_SIZE = 100;
 
 interface SpotifyState {
   isConfigured: boolean;
@@ -60,6 +61,10 @@ interface SpotifyState {
   isCreatingPlaylist: boolean;
   searchResults: SpotifySearchResults | null;
   playbackState: SpotifyPlaybackState | null;
+  playbackQueue: SpotifyTrack[];
+  playbackQueueIndex: number;
+  playbackQueueWindowEnd: number;
+  isReorderingQueue: boolean;
   volume: number;
   deviceId: string | null;
   spotifyError: string | null;
@@ -71,11 +76,17 @@ interface SpotifyState {
   loadMoreSavedTracks: () => Promise<void>;
   search: (query: string) => Promise<void>;
   refreshFavoriteStatuses: (uris: string[]) => Promise<void>;
-  playTrack: (track: SpotifyTrack, queue?: SpotifyTrack[]) => Promise<void>;
+  playTrack: (
+    track: SpotifyTrack,
+    queue?: SpotifyTrack[],
+    queueIndex?: number,
+    contextUri?: string,
+  ) => Promise<void>;
   toggleFavorite: (uri: string, item: SpotifyLibraryItem) => Promise<void>;
   createPlaylist: (name: string) => Promise<SpotifyPlaylist | null>;
   addTracksToPlaylist: (playlistId: string, uris: string[]) => Promise<void>;
-  playContext: (contextUri: string) => Promise<void>;
+  playContext: (contextUri: string, queue?: SpotifyTrack[]) => Promise<void>;
+  reorderPlaybackQueue: (fromIndex: number, toIndex: number) => Promise<void>;
   togglePlayback: () => Promise<void>;
   playNext: () => Promise<void>;
   playPrevious: () => Promise<void>;
@@ -88,6 +99,7 @@ interface SpotifyState {
 let playerEngine: SpotifyPlayerEngine | null = null;
 let initializationPromise: Promise<void> | null = null;
 let searchRequestId = 0;
+let isAutoAdvancingQueue = false;
 
 registerPlaybackSource('spotify', async () => {
   await playerEngine?.pause();
@@ -125,6 +137,17 @@ function getFavoriteStatuses(
   }
 
   return statuses;
+}
+
+function getPlaybackQueueIndex(
+  playbackState: SpotifyPlaybackState | null,
+  queue: SpotifyTrack[],
+  currentIndex: number,
+) {
+  const currentTrackUri = playbackState?.track_window.current_track?.uri;
+  return currentTrackUri
+    ? queue.findIndex((track, index) => index >= currentIndex && track.uri === currentTrackUri)
+    : -1;
 }
 
 async function loadSpotifyLibrary() {
@@ -170,7 +193,18 @@ function createPlayerEngine() {
     },
     onStateChange: (playbackState) => {
       if (playerEngine === engine) {
-        useSpotifyStore.setState({ playbackState });
+        useSpotifyStore.setState((state) => {
+          const currentQueueIndex = getPlaybackQueueIndex(
+            playbackState,
+            state.playbackQueue,
+            state.playbackQueueIndex,
+          );
+
+          return {
+            playbackState,
+            ...(currentQueueIndex >= 0 ? { playbackQueueIndex: currentQueueIndex } : {}),
+          };
+        });
       }
     },
     onError: (message) => {
@@ -181,7 +215,34 @@ function createPlayerEngine() {
   });
 }
 
-export const useSpotifyStore = create<SpotifyState>((set, get) => ({
+export const useSpotifyStore = create<SpotifyState>((set, get) => {
+  async function startQueueAt(index: number, positionMs = 0, activatePlayer = true) {
+    const state = get();
+    const engine = playerEngine;
+    const deviceId = state.deviceId;
+
+    if (!deviceId || !engine) {
+      throw new Error('El reproductor de Spotify todavía está iniciándose. Intenta de nuevo en un momento.');
+    }
+
+    const batch = state.playbackQueue.slice(index, index + MAX_PLAYBACK_BATCH_SIZE);
+    if (batch.length === 0) {
+      return;
+    }
+
+    const activation = activatePlayer ? engine.activateElement() : Promise.resolve();
+    await startPlaybackSource('spotify', async () => {
+      await startSpotifyPlayback(batch.map(({ uri }) => uri), deviceId, positionMs);
+      await activation;
+    });
+    set({
+      playbackQueueIndex: index,
+      playbackQueueWindowEnd: index + batch.length,
+      playbackError: null,
+    });
+  }
+
+  return ({
   isConfigured: spotifyAuthService.isConfigured,
   isInitializing: false,
   isInitialized: false,
@@ -202,6 +263,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   isCreatingPlaylist: false,
   searchResults: null,
   playbackState: null,
+  playbackQueue: [],
+  playbackQueueIndex: 0,
+  playbackQueueWindowEnd: 0,
+  isReorderingQueue: false,
   volume: 0.8,
   deviceId: null,
   spotifyError: null,
@@ -303,6 +368,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       isCreatingPlaylist: false,
       searchResults: null,
       playbackState: null,
+      playbackQueue: [],
+      playbackQueueIndex: 0,
+      playbackQueueWindowEnd: 0,
+      isReorderingQueue: false,
       volume: 0.8,
       deviceId: null,
       spotifyError: null,
@@ -425,7 +494,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       set({ spotifyError: getUserFacingError(error) });
     }
   },
-  playTrack: async (track, queue) => {
+  playTrack: async (track, queue, queueIndex, contextUri) => {
     const deviceId = get().deviceId;
     const engine = playerEngine;
 
@@ -439,19 +508,42 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       return;
     }
 
-    set({ playbackError: null });
+    const queueTracks = (queue?.length ? queue : [track])
+      .filter(({ uri, is_playable }) => Boolean(uri) && is_playable !== false);
+    const selectedIndex = queueIndex !== undefined && queue?.[queueIndex]?.uri === track.uri
+      ? queue.slice(0, queueIndex).filter(
+        ({ uri, is_playable }) => Boolean(uri) && is_playable !== false,
+      ).length
+      : queueTracks.findIndex(({ uri }) => uri === track.uri);
+
+    if (selectedIndex < 0) {
+      set({ playbackError: 'No se encontró la canción elegida en la cola de reproducción.' });
+      return;
+    }
 
     try {
       const activation = engine.activateElement();
-      const trackUris = [
-        track.uri,
-        ...(queue ?? [])
-          .filter(({ uri, is_playable }) => uri !== track.uri && is_playable !== false)
-          .map(({ uri }) => uri),
-      ];
+      set({
+        playbackQueue: queueTracks,
+        playbackQueueIndex: selectedIndex,
+        playbackQueueWindowEnd: selectedIndex + MAX_PLAYBACK_BATCH_SIZE,
+        playbackError: null,
+      });
       await startPlaybackSource('spotify', async () => {
-        await startSpotifyPlayback([...new Set(trackUris)].slice(0, 100), deviceId);
+        if (contextUri && queueTracks.length > MAX_PLAYBACK_BATCH_SIZE) {
+          await startSpotifyContext(contextUri, deviceId, track.uri);
+        } else {
+          await startSpotifyPlayback(
+            queueTracks.slice(selectedIndex, selectedIndex + MAX_PLAYBACK_BATCH_SIZE).map(({ uri }) => uri),
+            deviceId,
+          );
+        }
         await activation;
+      });
+      set({
+        playbackQueueWindowEnd: contextUri && queueTracks.length > MAX_PLAYBACK_BATCH_SIZE
+          ? queueTracks.length
+          : Math.min(selectedIndex + MAX_PLAYBACK_BATCH_SIZE, queueTracks.length),
       });
     } catch (error) {
       set({ playbackError: getUserFacingError(error) });
@@ -579,7 +671,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       set({ spotifyError: getUserFacingError(error) });
     }
   },
-  playContext: async (contextUri) => {
+  playContext: async (contextUri, queue) => {
     const deviceId = get().deviceId;
     const engine = playerEngine;
 
@@ -596,8 +688,51 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         await startSpotifyContext(contextUri, deviceId);
         await activation;
       });
+      set({
+        playbackQueue: queue ?? [],
+        playbackQueueIndex: 0,
+        playbackQueueWindowEnd: queue?.length ?? 0,
+      });
     } catch (error) {
       set({ playbackError: getUserFacingError(error) });
+    }
+  },
+  reorderPlaybackQueue: async (fromIndex, toIndex) => {
+    const state = get();
+    const currentIndex = state.playbackQueueIndex;
+    const currentTrack = state.playbackQueue[currentIndex];
+    const deviceId = state.deviceId;
+
+    if (state.isReorderingQueue) {
+      return;
+    }
+
+    if (!currentTrack || !deviceId) {
+      set({ playbackError: 'No se pudo actualizar la cola de Spotify porque el reproductor no está disponible.' });
+      return;
+    }
+
+    if (
+      fromIndex <= currentIndex
+      || toIndex <= currentIndex
+      || fromIndex >= state.playbackQueue.length
+      || toIndex >= state.playbackQueue.length
+      || fromIndex === toIndex
+    ) {
+      return;
+    }
+
+    const queue = [...state.playbackQueue];
+    const [movedTrack] = queue.splice(fromIndex, 1);
+    queue.splice(toIndex, 0, movedTrack);
+    set({ playbackQueue: queue, isReorderingQueue: true, playbackError: null });
+
+    try {
+      await startQueueAt(currentIndex, state.playbackState?.position ?? 0);
+    } catch (error) {
+      set({ playbackQueue: state.playbackQueue, playbackError: getUserFacingError(error) });
+    } finally {
+      set({ isReorderingQueue: false });
     }
   },
   togglePlayback: async () => {
@@ -628,7 +763,13 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     }
 
     try {
-      await playerEngine.nextTrack();
+      const { playbackQueue, playbackQueueIndex, playbackQueueWindowEnd } = get();
+      const nextIndex = playbackQueueIndex + 1;
+      if (nextIndex < playbackQueue.length && nextIndex >= playbackQueueWindowEnd) {
+        await startQueueAt(nextIndex);
+      } else {
+        await playerEngine.nextTrack();
+      }
     } catch (error) {
       set({ playbackError: getUserFacingError(error) });
     }
@@ -639,7 +780,12 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     }
 
     try {
-      await playerEngine.previousTrack();
+      const { playbackQueueIndex, playbackState } = get();
+      if (playbackQueueIndex > 0 && (playbackState?.position ?? 0) <= 3000) {
+        await startQueueAt(playbackQueueIndex - 1);
+      } else {
+        await playerEngine.previousTrack();
+      }
     } catch (error) {
       set({ playbackError: getUserFacingError(error) });
     }
@@ -653,7 +799,43 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     try {
       const playbackState = await engine.getCurrentState();
       if (playerEngine === engine) {
-        set({ playbackState });
+        const previousPlaybackState = get().playbackState;
+        const {
+          playbackQueueIndex,
+          playbackQueueWindowEnd,
+          playbackQueue,
+        } = get();
+        const reportedQueueIndex = getPlaybackQueueIndex(
+          playbackState,
+          playbackQueue,
+          playbackQueueIndex,
+        );
+        const currentQueueIndex = reportedQueueIndex >= 0
+          ? reportedQueueIndex
+          : playbackQueueIndex;
+        set({
+          playbackState,
+          ...(reportedQueueIndex >= 0 ? { playbackQueueIndex: reportedQueueIndex } : {}),
+        });
+
+        const reachedBatchEnd = currentQueueIndex + 1 >= playbackQueueWindowEnd
+          && currentQueueIndex + 1 < playbackQueue.length;
+        const justFinishedTrack = playbackState?.paused
+          && previousPlaybackState
+          && !previousPlaybackState.paused
+          && previousPlaybackState.duration > 0
+          && previousPlaybackState.position >= previousPlaybackState.duration - 1500;
+
+        if (reachedBatchEnd && justFinishedTrack && !isAutoAdvancingQueue) {
+          isAutoAdvancingQueue = true;
+          try {
+            await startQueueAt(currentQueueIndex + 1, 0, false);
+          } catch (error) {
+            set({ playbackError: getUserFacingError(error) });
+          } finally {
+            isAutoAdvancingQueue = false;
+          }
+        }
       }
     } catch (error) {
       if (playerEngine === engine) {
@@ -685,4 +867,5 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     }
   },
   clearSpotifyError: () => set({ spotifyError: null }),
-}));
+  });
+});

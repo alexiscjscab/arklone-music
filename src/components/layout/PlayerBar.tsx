@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
+  GripVertical,
   ListMusic,
   Pause,
   Play,
@@ -253,8 +256,8 @@ const QueuePanel = styled.div`
   position: absolute;
   right: 12px;
   bottom: calc(100% + 10px);
-  width: min(340px, calc(100vw - 32px));
-  max-height: min(65vh, 420px);
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(70vh, 520px);
   overflow: auto;
   padding: 14px;
   border: 1px solid rgba(177, 181, 216, 0.16);
@@ -287,9 +290,14 @@ const QueueSection = styled.section`
   }
 `;
 
-const QueueTrack = styled.div`
+const QueueTrack = styled.div<{ $current?: boolean }>`
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 0;
+  border-radius: 8px;
+  background: ${({ $current }) => ($current ? 'rgba(139, 92, 246, 0.1)' : 'transparent')};
 
   strong,
   span {
@@ -309,6 +317,40 @@ const QueueTrack = styled.div`
     margin-top: 3px;
     color: #85899a;
     font-size: 0.72rem;
+  }
+
+  &[draggable='true'] {
+    cursor: grab;
+  }
+`;
+
+const QueueTrackText = styled.div`
+  min-width: 0;
+  flex: 1;
+  padding: 0 7px;
+`;
+
+const QueueReorderButton = styled.button`
+  width: 34px;
+  height: 34px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: #b7a3ff;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    color: #ffffff;
+    background: rgba(139, 92, 246, 0.16);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.35;
   }
 `;
 
@@ -463,6 +505,10 @@ export function PlayerBar() {
   const toggleShuffle = useLocalPlayerStore((state) => state.toggleShuffle);
   const cycleRepeatMode = useLocalPlayerStore((state) => state.cycleRepeatMode);
   const spotifyPlaybackState = useSpotifyStore((state) => state.playbackState);
+  const spotifyQueue = useSpotifyStore((state) => state.playbackQueue);
+  const spotifyQueueIndex = useSpotifyStore((state) => state.playbackQueueIndex);
+  const isReorderingQueue = useSpotifyStore((state) => state.isReorderingQueue);
+  const reorderSpotifyQueue = useSpotifyStore((state) => state.reorderPlaybackQueue);
   const spotifyVolume = useSpotifyStore((state) => state.volume);
   const spotifyPlaybackError = useSpotifyStore((state) => state.playbackError);
   const toggleSpotifyPlayback = useSpotifyStore((state) => state.togglePlayback);
@@ -473,28 +519,48 @@ export function PlayerBar() {
   const setSpotifyVolume = useSpotifyStore((state) => state.setVolume);
   const spotifyTrack = spotifyPlaybackState?.track_window.current_track;
   const isSpotify = activeSource === 'spotify';
+  const [draggedQueueIndex, setDraggedQueueIndex] = useState<number | null>(null);
   const localTrackIndex = localTracks.findIndex(({ id }) => id === currentTrackId);
-  const previousQueue = isSpotify
-    ? (spotifyPlaybackState?.track_window.previous_tracks ?? []).map((track) => ({
-      id: track.uri,
-      name: track.name,
-      artist: track.artists.map(({ name }) => name).join(', '),
-    }))
-    : localTracks.slice(0, Math.max(localTrackIndex, 0)).map((track) => ({
+  const appQueue = spotifyQueue.map((track, index) => ({
+    id: `${track.uri}-${index}`,
+    name: track.name,
+    artist: track.artists.map(({ name }) => name).join(', '),
+    index,
+    isCurrent: index === spotifyQueueIndex,
+  }));
+  const previousQueue = isSpotify && appQueue.length > 0
+    ? appQueue.slice(0, spotifyQueueIndex)
+    : isSpotify
+      ? (spotifyPlaybackState?.track_window.previous_tracks ?? []).map((track) => ({
+        id: track.uri,
+        name: track.name,
+        artist: track.artists.map(({ name }) => name).join(', '),
+        index: null,
+        isCurrent: false,
+      }))
+      : localTracks.slice(0, Math.max(localTrackIndex, 0)).map((track) => ({
       id: track.id,
       name: track.title,
       artist: track.artist,
+      index: null,
+      isCurrent: false,
     }));
-  const nextQueue = isSpotify
-    ? (spotifyPlaybackState?.track_window.next_tracks ?? []).map((track) => ({
-      id: track.uri,
-      name: track.name,
-      artist: track.artists.map(({ name }) => name).join(', '),
-    }))
-    : localTracks.slice(Math.max(localTrackIndex + 1, 0)).map((track) => ({
+  const nextQueue = isSpotify && appQueue.length > 0
+    ? appQueue.slice(spotifyQueueIndex + 1)
+    : isSpotify
+      ? (spotifyPlaybackState?.track_window.next_tracks ?? []).map((track) => ({
+        id: track.uri,
+        name: track.name,
+        artist: track.artists.map(({ name }) => name).join(', '),
+        index: null,
+        isCurrent: false,
+      }))
+      : localTracks.slice(Math.max(localTrackIndex + 1, 0)).map((track) => ({
       id: track.id,
       name: track.title,
       artist: track.artist,
+      index: null,
+      isCurrent: false,
     }));
 
   useEffect(() => {
@@ -703,28 +769,111 @@ export function PlayerBar() {
       </Utilities>
       {isQueueOpen && (
         <QueuePanel id="playback-queue" aria-label="Cola de reproducción">
-          <QueueSection>
-            <h2>Anteriores</h2>
-            {previousQueue.length > 0
-              ? previousQueue.map((track) => (
-                <QueueTrack key={track.id}>
-                  <strong>{track.name}</strong>
-                  <span>{track.artist}</span>
-                </QueueTrack>
-              ))
-              : <p>No hay canciones anteriores.</p>}
-          </QueueSection>
-          <QueueSection>
-            <h2>Siguientes</h2>
-            {nextQueue.length > 0
-              ? nextQueue.map((track) => (
-                <QueueTrack key={track.id}>
-                  <strong>{track.name}</strong>
-                  <span>{track.artist}</span>
-                </QueueTrack>
-              ))
-              : <p>No hay canciones siguientes.</p>}
-          </QueueSection>
+          {isSpotify && appQueue.length > 0 ? (
+            <QueueSection>
+              <h2>Lista completa</h2>
+              <p>Arrastra las canciones pendientes o usa las flechas para reordenarlas.</p>
+              {appQueue.map((track) => {
+                const index = track.index;
+                const canMove = index > spotifyQueueIndex;
+                return (
+                  <QueueTrack
+                    key={track.id}
+                    $current={track.isCurrent}
+                    draggable={canMove && !isReorderingQueue}
+                    onDragStart={(event) => {
+                      setDraggedQueueIndex(index);
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', String(index));
+                    }}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const sourceIndex = draggedQueueIndex
+                        ?? Number(event.dataTransfer.getData('text/plain'));
+                      if (Number.isInteger(sourceIndex)) {
+                        void reorderSpotifyQueue(sourceIndex, index);
+                      }
+                      setDraggedQueueIndex(null);
+                    }}
+                    onDragEnd={() => setDraggedQueueIndex(null)}
+                  >
+                    {canMove && <GripVertical size={16} aria-hidden="true" />}
+                    <QueueTrackText>
+                      <strong>{track.name}</strong>
+                      <span>
+                        {track.artist}
+                        {' · '}
+                        {track.isCurrent
+                          ? 'Reproduciendo ahora'
+                          : index < spotifyQueueIndex ? 'Anterior' : 'Siguiente'}
+                      </span>
+                    </QueueTrackText>
+                    {canMove && (
+                      <>
+                        <QueueReorderButton
+                          type="button"
+                          aria-label={`Mover ${track.name} arriba`}
+                          disabled={isReorderingQueue || index === spotifyQueueIndex + 1}
+                          onClick={() => void reorderSpotifyQueue(index, index - 1)}
+                        >
+                          <ArrowUp size={15} />
+                        </QueueReorderButton>
+                        <QueueReorderButton
+                          type="button"
+                          aria-label={`Mover ${track.name} abajo`}
+                          disabled={isReorderingQueue || index === appQueue.length - 1}
+                          onClick={() => void reorderSpotifyQueue(index, index + 1)}
+                        >
+                          <ArrowDown size={15} />
+                        </QueueReorderButton>
+                      </>
+                    )}
+                  </QueueTrack>
+                );
+              })}
+            </QueueSection>
+          ) : (
+            <>
+              <QueueSection>
+                <h2>Anteriores</h2>
+                {previousQueue.length > 0
+                  ? previousQueue.map((track) => (
+                    <QueueTrack key={track.id}>
+                      <QueueTrackText>
+                        <strong>{track.name}</strong>
+                        <span>{track.artist}</span>
+                      </QueueTrackText>
+                    </QueueTrack>
+                  ))
+                  : <p>No hay canciones anteriores.</p>}
+              </QueueSection>
+              <QueueSection>
+                <h2>Reproduciendo ahora</h2>
+                {spotifyTrack
+                  ? <QueueTrack $current>
+                    <QueueTrackText>
+                      <strong>{spotifyTrack.name}</strong>
+                      <span>{spotifyTrack.artists.map(({ name }) => name).join(', ')}</span>
+                    </QueueTrackText>
+                  </QueueTrack>
+                  : <p>No hay ninguna canción en reproducción.</p>}
+              </QueueSection>
+              <QueueSection>
+                <h2>Siguientes</h2>
+                {nextQueue.length > 0
+                  ? nextQueue.map((track) => (
+                    <QueueTrack key={track.id}>
+                      <QueueTrackText>
+                        <strong>{track.name}</strong>
+                        <span>{track.artist}</span>
+                      </QueueTrackText>
+                    </QueueTrack>
+                  ))
+                  : <p>No hay canciones siguientes.</p>}
+              </QueueSection>
+            </>
+          )}
         </QueuePanel>
       )}
     </Bar>

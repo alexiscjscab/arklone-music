@@ -239,12 +239,22 @@ export async function searchSpotifyCatalog(query: string) {
   };
 }
 
-export function startSpotifyPlayback(trackUris: string[], deviceId: string) {
+export function startSpotifyPlayback(
+  trackUris: string[],
+  deviceId: string,
+  positionMs = 0,
+) {
   const parameters = new URLSearchParams({ device_id: deviceId });
-  return spotifyPut(`/v1/me/player/play?${parameters.toString()}`, { uris: trackUris });
+  return spotifyPut(`/v1/me/player/play?${parameters.toString()}`, {
+    uris: trackUris,
+    position_ms: positionMs,
+  });
 }
 
-export function startSpotifyContext(contextUri: string, deviceId: string) {
+export function startSpotifyContext(contextUri: string, deviceId: string, offsetUri?: string) {
   const parameters = new URLSearchParams({ device_id: deviceId });
-  return spotifyPut(`/v1/me/player/play?${parameters.toString()}`, { context_uri: contextUri });
+  return spotifyPut(`/v1/me/player/play?${parameters.toString()}`, {
+    context_uri: contextUri,
+    ...(offsetUri ? { offset: { uri: offsetUri } } : {}),
+  });
 }

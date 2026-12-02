@@ -904,8 +904,10 @@ export function SpotifyPage() {
               target={browseTarget}
               canPlay={sdkStatus === 'ready'}
               onClose={() => setBrowseTarget(null)}
-              onPlayTrack={(track, followingTracks) => void playTrack(track, followingTracks)}
-              onPlayContext={(uri) => void playContext(uri)}
+              onPlayTrack={(track, queue, index, contextUri) => (
+                void playTrack(track, queue, index, contextUri)
+              )}
+              onPlayContext={(uri, queue) => void playContext(uri, queue)}
               onSelectAlbum={(album) => openBrowseTarget({ kind: 'album', item: album })}
             />
           )}
@@ -973,7 +975,7 @@ export function SpotifyPage() {
                           type="button"
                           aria-label={`Reproducir ${track.name} en Spotify`}
                           disabled={track.is_playable === false || sdkStatus !== 'ready'}
-                          onClick={() => void playTrack(track, searchResults.tracks.items.slice(index + 1))}
+                          onClick={() => void playTrack(track, searchResults.tracks.items, index)}
                         >
                           <Play size={16} fill="currentColor" />
                         </PlayTrackButton>

@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackSourceStore } from '../../core/player/playbackSourceStore';
 import { useSpotifyStore } from '../../features/spotify/store/spotifyStore';
-import type { SpotifyPlaybackState } from '../../features/spotify/types';
+import type { SpotifyPlaybackState, SpotifyTrack } from '../../features/spotify/types';
 import { PlayerBar } from './PlayerBar';
 
 const playingState: SpotifyPlaybackState = {
@@ -34,6 +34,65 @@ const playingState: SpotifyPlaybackState = {
   },
 };
 
+const fullQueue: SpotifyTrack[] = [
+  {
+    id: 'previous-id',
+    name: 'Canción anterior',
+    uri: 'spotify:track:previous-id',
+    duration_ms: 10_000,
+    artists: [{ id: 'artist-id', name: 'Artista anterior', uri: 'spotify:artist:artist-id' }],
+    album: {
+      id: 'album-id',
+      name: 'Álbum',
+      uri: 'spotify:album:album-id',
+      images: [],
+      artists: [],
+    },
+  },
+  {
+    id: 'track-id',
+    name: 'Canción de prueba',
+    uri: 'spotify:track:track-id',
+    duration_ms: 10_000,
+    artists: [{ id: 'artist-id', name: 'Artista de prueba', uri: 'spotify:artist:artist-id' }],
+    album: {
+      id: 'album-id',
+      name: 'Álbum',
+      uri: 'spotify:album:album-id',
+      images: [],
+      artists: [],
+    },
+  },
+  {
+    id: 'next-id',
+    name: 'Canción siguiente',
+    uri: 'spotify:track:next-id',
+    duration_ms: 10_000,
+    artists: [{ id: 'artist-id', name: 'Artista siguiente', uri: 'spotify:artist:artist-id' }],
+    album: {
+      id: 'album-id',
+      name: 'Álbum',
+      uri: 'spotify:album:album-id',
+      images: [],
+      artists: [],
+    },
+  },
+  {
+    id: 'last-id',
+    name: 'Otra canción',
+    uri: 'spotify:track:last-id',
+    duration_ms: 10_000,
+    artists: [{ id: 'artist-id', name: 'Otro artista', uri: 'spotify:artist:artist-id' }],
+    album: {
+      id: 'album-id',
+      name: 'Álbum',
+      uri: 'spotify:album:album-id',
+      images: [],
+      artists: [],
+    },
+  },
+];
+
 const syncPlaybackState = vi.fn(async () => {
   const playbackState = useSpotifyStore.getState().playbackState;
   if (playbackState && !playbackState.paused) {
@@ -51,13 +110,25 @@ beforeEach(() => {
   vi.useFakeTimers();
   syncPlaybackState.mockClear();
   usePlaybackSourceStore.setState({ activeSource: 'spotify' });
-  useSpotifyStore.setState({ playbackState: playingState, syncPlaybackState });
+  useSpotifyStore.setState({
+    playbackState: playingState,
+    playbackQueue: [],
+    playbackQueueIndex: 0,
+    playbackQueueWindowEnd: 0,
+    isReorderingQueue: false,
+    syncPlaybackState,
+  });
 });
 
 afterEach(() => {
   cleanup();
   usePlaybackSourceStore.setState({ activeSource: null });
-  useSpotifyStore.setState({ playbackState: null });
+  useSpotifyStore.setState({
+    playbackState: null,
+    playbackQueue: [],
+    playbackQueueIndex: 0,
+    playbackQueueWindowEnd: 0,
+  });
   vi.useRealTimers();
 });
 
@@ -103,16 +174,29 @@ describe('PlayerBar Spotify progress', () => {
     expect(getProgressValue()).toBe('1.5');
   });
 
-  it('shows previous and upcoming tracks in the playback queue', async () => {
+  it('shows the complete queue and lets the user move upcoming tracks', async () => {
+    const reorderPlaybackQueue = vi.fn(async () => {});
+    useSpotifyStore.setState({
+      playbackQueue: fullQueue,
+      playbackQueueIndex: 1,
+      playbackQueueWindowEnd: 4,
+      reorderPlaybackQueue,
+    });
     render(<PlayerBar />);
 
     await act(async () => {
       screen.getByRole('button', { name: 'Cola de reproducción' }).click();
     });
 
-    expect(screen.getByText('Anteriores')).toBeTruthy();
+    expect(screen.getByText('Lista completa')).toBeTruthy();
     expect(screen.getByText('Canción anterior')).toBeTruthy();
-    expect(screen.getByText('Siguientes')).toBeTruthy();
+    expect(screen.getAllByText('Canción de prueba')).toHaveLength(2);
     expect(screen.getByText('Canción siguiente')).toBeTruthy();
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Mover Canción siguiente abajo' }).click();
+    });
+
+    expect(reorderPlaybackQueue).toHaveBeenCalledWith(2, 3);
   });
 });

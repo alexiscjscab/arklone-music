@@ -637,8 +637,10 @@ export function LibraryPage() {
           target={browseTarget}
           canPlay={canPlaySpotify}
           onClose={() => setBrowseTarget(null)}
-          onPlayTrack={(track, followingTracks) => void playSpotifyTrack(track, followingTracks)}
-          onPlayContext={(uri) => void playSpotifyContext(uri)}
+          onPlayTrack={(track, queue, index, contextUri) => (
+            void playSpotifyTrack(track, queue, index, contextUri)
+          )}
+          onPlayContext={(uri, queue) => void playSpotifyContext(uri, queue)}
           onSelectAlbum={openAlbum}
         />
       )}
@@ -756,7 +758,7 @@ export function LibraryPage() {
                           type="button"
                           aria-label={`Reproducir ${track.name} en Spotify`}
                           disabled={!canPlaySpotify || track.is_playable === false}
-                          onClick={() => void playSpotifyTrack(track, visibleSavedTracks.slice(index + 1))}
+                          onClick={() => void playSpotifyTrack(track, visibleSavedTracks, index)}
                         >
                           <Play size={16} fill="currentColor" />
                         </IconButton>
