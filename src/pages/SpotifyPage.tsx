@@ -13,6 +13,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import styled from 'styled-components';
+import { usePlaybackSourceStore } from '../core/player/playbackSourceStore';
 import {
   SpotifyBrowsePanel,
   type SpotifyBrowseTarget,
@@ -242,6 +243,28 @@ const PlayerInfo = styled.div`
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+`;
+
+const PlayerDetails = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+
+  span {
+    display: inline-flex;
+    overflow: visible;
+    white-space: normal;
+  }
+`;
+
+const PlayerDetail = styled.span`
+  padding: 4px 8px;
+  border: 1px solid rgba(50, 200, 220, 0.14);
+  border-radius: 999px;
+  color: #a7c4c8;
+  background: rgba(50, 200, 220, 0.06);
+  font-size: 0.67rem;
 `;
 
 const DetailTitleButton = styled.button`
@@ -769,6 +792,7 @@ export function SpotifyPage() {
   const [arePlaylistsExpanded, setArePlaylistsExpanded] = useState(false);
   const [areSavedAlbumsExpanded, setAreSavedAlbumsExpanded] = useState(false);
   const [areFollowedArtistsExpanded, setAreFollowedArtistsExpanded] = useState(false);
+  const activePlaybackSource = usePlaybackSourceStore((state) => state.activeSource);
   const isConfigured = useSpotifyStore((state) => state.isConfigured);
   const isInitializing = useSpotifyStore((state) => state.isInitializing);
   const isInitialized = useSpotifyStore((state) => state.isInitialized);
@@ -919,6 +943,18 @@ export function SpotifyPage() {
                   ? `${currentTrack.name} · ${currentTrack.artists.map((artist) => artist.name).join(', ')}`
                   : deviceId ? 'Dispositivo de navegador activo' : 'Conecta Spotify Premium para reproducir'}
               </span>
+              <PlayerDetails aria-label="Fuente y dispositivo de reproducción">
+                <PlayerDetail>
+                  Fuente activa: {activePlaybackSource === 'spotify'
+                    ? 'Spotify'
+                    : activePlaybackSource === 'local'
+                      ? 'Música local'
+                      : 'ninguna'}
+                </PlayerDetail>
+                <PlayerDetail>
+                  Dispositivo: {deviceId ? 'ARKLONE MUSIC · este navegador' : 'no conectado'}
+                </PlayerDetail>
+              </PlayerDetails>
             </PlayerInfo>
           </PlayerCard>
 
@@ -953,10 +989,20 @@ export function SpotifyPage() {
                 }}
               />
             </SearchBox>
-            <SearchButton type="submit" disabled={isSearching || !query.trim()} aria-label="Buscar">
+            <SearchButton
+              type="submit"
+              disabled={isSearching || !query.trim()}
+              aria-label={isSearching ? 'Buscando en Spotify' : 'Buscar'}
+              aria-busy={isSearching}
+            >
               {isSearching ? <LoaderCircle size={18} /> : <Search size={18} />}
             </SearchButton>
           </SearchForm>
+          {isSearching && (
+            <Notice role="status" aria-live="polite">
+              Buscando canciones, álbumes, artistas y playlists…
+            </Notice>
+          )}
 
           <PlaylistCreateForm onSubmit={(event) => void handleCreatePlaylist(event)}>
             <PlaylistNameInput

@@ -3,6 +3,7 @@ import {
   clearPlaybackSource,
   registerPlaybackSource,
   startPlaybackSource,
+  usePlaybackSourceStore,
 } from '../../../core/player/playbackSourceStore';
 import {
   getCurrentPlaylists,
@@ -55,6 +56,7 @@ interface SpotifyState {
   playlistsNext: string | null;
   savedTracks: SpotifyTrack[];
   savedTracksTotal: number;
+  savedTrackAddedAt: Record<string, string>;
   savedTracksNext: string | null;
   savedAlbums: SpotifyAlbum[];
   followedArtists: SpotifyArtist[];
@@ -92,6 +94,7 @@ interface SpotifyState {
   createPlaylist: (name: string) => Promise<SpotifyPlaylist | null>;
   addTracksToPlaylist: (playlistId: string, uris: string[]) => Promise<void>;
   playContext: (contextUri: string, queue?: SpotifyTrack[]) => Promise<void>;
+  addTrackToPlaybackQueue: (track: SpotifyTrack) => void;
   reorderPlaybackQueue: (fromIndex: number, toIndex: number) => Promise<void>;
   togglePlayback: () => Promise<void>;
   playNext: () => Promise<void>;
@@ -207,6 +210,11 @@ async function loadSpotifyLibrary() {
   const savedTracks = trackPage?.items.flatMap((item: SpotifySavedTrack) => (
     item.track ? [item.track] : []
   )) ?? [];
+  const savedTrackAddedAt = Object.fromEntries(
+    trackPage?.items.flatMap((item: SpotifySavedTrack) => (
+      item.track ? [[item.track.uri, item.added_at]] : []
+    )) ?? [],
+  );
   const failures = [playlistResult, albumResult, trackResult, artistResult]
     .filter((result) => result.status === 'rejected');
 
@@ -217,6 +225,7 @@ async function loadSpotifyLibrary() {
     savedAlbums: albumPage?.items.map((item: SpotifySavedAlbum) => item.album) ?? [],
     savedTracks,
     savedTracksTotal: trackPage?.total ?? savedTracks.length,
+    savedTrackAddedAt,
     savedTracksNext: trackPage?.next ?? null,
     followedArtists: artistPage?.artists.items ?? [],
     error: failures.length > 0 && failures[0].status === 'rejected'
@@ -301,6 +310,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
   playlistsNext: null,
   savedTracks: [],
   savedTracksTotal: 0,
+  savedTrackAddedAt: {},
   savedTracksNext: null,
   savedAlbums: [],
   followedArtists: [],
@@ -349,6 +359,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
           playlistsNext: library.playlistsNext,
           savedTracks: library.savedTracks,
           savedTracksTotal: library.savedTracksTotal,
+          savedTrackAddedAt: library.savedTrackAddedAt,
           savedTracksNext: library.savedTracksNext,
           savedAlbums: library.savedAlbums,
           followedArtists: library.followedArtists,
@@ -411,6 +422,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       playlistsNext: null,
       savedTracks: [],
       savedTracksTotal: 0,
+      savedTrackAddedAt: {},
       savedTracksNext: null,
       savedAlbums: [],
       followedArtists: [],
@@ -479,6 +491,12 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
         return {
           savedTracks: [...state.savedTracks, ...newTracks],
           savedTracksTotal: page.total,
+          savedTrackAddedAt: {
+            ...state.savedTrackAddedAt,
+            ...Object.fromEntries(page.items.flatMap((item) => (
+              item.track ? [[item.track.uri, item.added_at]] : []
+            ))),
+          },
           savedTracksNext: page.next,
           favoriteStatuses: {
             ...state.favoriteStatuses,
@@ -706,8 +724,16 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
         const favoriteStatuses = { ...state.favoriteStatuses, [uri]: !isSaved };
 
         if (itemType === 'track' && 'album' in item) {
+          const savedTrackAddedAt = { ...state.savedTrackAddedAt };
+          if (isSaved) {
+            delete savedTrackAddedAt[uri];
+          } else if (!state.savedTracks.some((track) => track.uri === uri)) {
+            savedTrackAddedAt[uri] = new Date().toISOString();
+          }
+
           return {
             favoriteStatuses,
+            savedTrackAddedAt,
             savedTracks: isSaved
               ? state.savedTracks.filter((track) => track.uri !== uri)
               : state.savedTracks.some((track) => track.uri === uri)
@@ -836,6 +862,37 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
     } catch (error) {
       set({ playbackError: getUserFacingError(error) });
     }
+  },
+  addTrackToPlaybackQueue: (track) => {
+    const state = get();
+    const currentTrackUri = state.playbackState?.track_window.current_track?.uri;
+    const currentTrackIndex = currentTrackUri
+      ? state.playbackQueue.findIndex(({ uri }) => uri === currentTrackUri)
+      : -1;
+
+    if (
+      usePlaybackSourceStore.getState().activeSource !== 'spotify'
+      || currentTrackIndex < 0
+    ) {
+      set({
+        playbackError: 'Reproduce una canción de Spotify desde una lista para poder agregar temas a la cola.',
+      });
+      return;
+    }
+
+    if (track.is_playable === false) {
+      set({ playbackError: 'Esta canción no se puede reproducir en tu región o cuenta.' });
+      return;
+    }
+
+    if (state.playbackQueue.some(({ uri }) => uri === track.uri)) {
+      return;
+    }
+
+    set({
+      playbackQueue: [...state.playbackQueue, track],
+      playbackError: null,
+    });
   },
   reorderPlaybackQueue: async (fromIndex, toIndex) => {
     const state = get();

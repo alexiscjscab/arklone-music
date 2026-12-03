@@ -33,12 +33,15 @@ Reproductor web para escuchar música local y explorar/reproducir contenido de S
 
 - Autorización mediante OAuth 2.0 Authorization Code con PKCE.
 - Consulta de perfil, playlists, canciones y álbumes guardados, y artistas seguidos.
+- Biblioteca ordenable por título, artista y fecha agregada, con el total de canciones guardadas y sus páginas cargadas.
 - Búsqueda de canciones, álbumes, artistas y playlists.
 - Resultados de canciones paginados con opción para cargar más.
 - Reproducción desde una canción seleccionada en un álbum o playlist, con continuidad hacia las canciones anteriores y siguientes.
 - Favoritos de canciones, álbumes, artistas y playlists, sincronizados con la biblioteca de Spotify.
+- Opción para agregar canciones al final de la cola activa de Spotify sin interrumpir la reproducción.
 - Creación de playlists privadas y agregado de canciones desde los resultados o el detalle de un álbum.
 - Cola completa de reproducción con canciones anteriores y siguientes, reordenable manualmente.
+- Indicador de fuente de audio y dispositivo activo en el reproductor.
 - Visualización de errores de autenticación, permisos, conectividad y reproducción.
 
 El acceso a las funciones de Spotify depende de los permisos y las condiciones vigentes de la plataforma. El Web Playback SDK requiere una cuenta Spotify Premium.

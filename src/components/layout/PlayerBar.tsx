@@ -206,6 +206,28 @@ const TrackMeta = styled.p`
   white-space: nowrap;
 `;
 
+const SourceStatus = styled.span<{ $isActive: boolean }>`
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  margin-top: 4px;
+  color: #${({ $isActive }) => ($isActive ? 'aeb5c8' : '777b8d')};
+  font-size: 0.64rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &::before {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: ${({ $isActive }) => ($isActive ? '#62d8bd' : '#777b8d')};
+    content: '';
+  }
+`;
+
 const Controls = styled.div`
   min-width: 0;
   display: flex;
@@ -527,6 +549,7 @@ export function PlayerBar() {
   const toggleShuffle = useLocalPlayerStore((state) => state.toggleShuffle);
   const cycleRepeatMode = useLocalPlayerStore((state) => state.cycleRepeatMode);
   const spotifyPlaybackState = useSpotifyStore((state) => state.playbackState);
+  const spotifyDeviceId = useSpotifyStore((state) => state.deviceId);
   const spotifyQueue = useSpotifyStore((state) => state.playbackQueue);
   const savedSpotifyTracks = useSpotifyStore((state) => state.savedTracks);
   const spotifyQueueIndex = useSpotifyStore((state) => state.playbackQueueIndex);
@@ -542,6 +565,11 @@ export function PlayerBar() {
   const setSpotifyVolume = useSpotifyStore((state) => state.setVolume);
   const spotifyTrack = spotifyPlaybackState?.track_window.current_track;
   const isSpotify = activeSource === 'spotify';
+  const sourceLabel = activeSource === 'spotify'
+    ? spotifyDeviceId ? 'Spotify · ARKLONE MUSIC (este navegador)' : 'Spotify · dispositivo desconectado'
+    : activeSource === 'local'
+      ? 'Música local · este dispositivo'
+      : 'Sin fuente activa';
   const favoriteTrack = spotifyTrack
     ? spotifyQueue.find(({ uri }) => uri === spotifyTrack.uri)
       ?? savedSpotifyTracks.find(({ uri }) => uri === spotifyTrack.uri)
@@ -702,9 +730,16 @@ export function PlayerBar() {
           <TrackName>{currentTrackName ?? 'Nada reproduciéndose'}</TrackName>
           <TrackMeta role={error ? 'alert' : undefined}>
             {error || (hasTrack
-              ? `${currentTrackArtist} · ${isSpotify ? 'Spotify' : 'Música local'}`
-              : isSpotify ? 'Spotify' : 'Selecciona una canción')}
+              ? currentTrackArtist
+              : 'Selecciona una canción')}
           </TrackMeta>
+          <SourceStatus
+            $isActive={activeSource !== null}
+            aria-label={`Fuente activa: ${sourceLabel}`}
+            title={sourceLabel}
+          >
+            {sourceLabel}
+          </SourceStatus>
         </TrackText>
         {hasTrack && (
           <Visualizer aria-hidden="true">

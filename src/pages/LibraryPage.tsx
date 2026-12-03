@@ -3,6 +3,7 @@ import {
   Album as AlbumIcon,
   ChevronDown,
   Disc3,
+  LoaderCircle,
   Music2,
   Pause,
   Play,
@@ -20,6 +21,11 @@ import { useLocalLibraryStore } from '../features/local-library/store/localLibra
 import { useLocalPlayerStore } from '../features/local-library/store/localPlayerStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
 import type { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist } from '../features/spotify/types';
+import {
+  sortLocalTracks,
+  sortSpotifyTracks,
+  type LibraryTrackSort,
+} from './libraryTrackSorting';
 
 type SourceFilter = 'all' | 'local' | 'spotify';
 
@@ -141,6 +147,26 @@ const SearchInput = styled.input`
 
   &::placeholder {
     color: #777b8d;
+  }
+`;
+
+const SortSelect = styled.select`
+  min-width: 174px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(177, 181, 216, 0.11);
+  border-radius: 11px;
+  color: #d7d4e4;
+  background: rgba(18, 20, 32, 0.88);
+  font-size: 0.8rem;
+
+  &:focus-visible {
+    outline: 2px solid #a98aff;
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 600px) {
+    width: 100%;
   }
 `;
 
@@ -442,7 +468,11 @@ const ActionLink = styled.button`
 
 const LoadMoreButton = styled.button`
   min-height: 38px;
+  display: inline-flex;
   align-self: center;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   padding: 0 14px;
   border: 1px solid rgba(177, 181, 216, 0.1);
   border-radius: 10px;
@@ -473,11 +503,16 @@ function matchesQuery(values: Array<string | null | undefined>, query: string) {
   return !normalizedQuery || values.filter(Boolean).join(' ').toLocaleLowerCase().includes(normalizedQuery);
 }
 
+function isLibraryTrackSort(value: string): value is LibraryTrackSort {
+  return value === 'title' || value === 'artist' || value === 'addedAt';
+}
+
 export function LibraryPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlQuery = searchParams.get('q') ?? '';
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [sortBy, setSortBy] = useState<LibraryTrackSort>('title');
   const [query, setQuery] = useState(urlQuery);
   const [browseTarget, setBrowseTarget] = useState<SpotifyBrowseTarget | null>(null);
   const [areSavedAlbumsExpanded, setAreSavedAlbumsExpanded] = useState(false);
@@ -501,6 +536,7 @@ export function LibraryPage() {
   const isLoadingMorePlaylists = useSpotifyStore((state) => state.isLoadingMorePlaylists);
   const savedTracks = useSpotifyStore((state) => state.savedTracks);
   const savedTracksTotal = useSpotifyStore((state) => state.savedTracksTotal);
+  const savedTrackAddedAt = useSpotifyStore((state) => state.savedTrackAddedAt);
   const savedTracksNext = useSpotifyStore((state) => state.savedTracksNext);
   const isLoadingMoreSavedTracks = useSpotifyStore((state) => state.isLoadingMoreSavedTracks);
   const savedAlbums = useSpotifyStore((state) => state.savedAlbums);
@@ -527,23 +563,30 @@ export function LibraryPage() {
   }, [urlQuery]);
 
   const visibleLocalTracks = useMemo(
-    () => localTracks.filter((track) => matchesQuery(
-      [track.title, track.artist, track.album, track.file.name],
-      query,
-    )),
-    [localTracks, query],
+    () => sortLocalTracks(
+      localTracks.filter((track) => matchesQuery(
+        [track.title, track.artist, track.album, track.file.name],
+        query,
+      )),
+      sortBy,
+    ),
+    [localTracks, query, sortBy],
   );
   const visiblePlaylists = useMemo(
     () => playlists.filter((playlist) => matchesQuery([playlist.name, playlist.description], query)),
     [playlists, query],
   );
   const visibleSavedTracks = useMemo(
-    () => savedTracks.filter((track) => matchesQuery([
-      track.name,
-      track.album.name,
-      ...track.artists.map((artist) => artist.name),
-    ], query)),
-    [savedTracks, query],
+    () => sortSpotifyTracks(
+      savedTracks.filter((track) => matchesQuery([
+        track.name,
+        track.album.name,
+        ...track.artists.map((artist) => artist.name),
+      ], query)),
+      savedTrackAddedAt,
+      sortBy,
+    ),
+    [savedTracks, savedTrackAddedAt, query, sortBy],
   );
   const visibleAlbums = useMemo(
     () => savedAlbums.filter((album) => matchesQuery([
@@ -606,6 +649,20 @@ export function LibraryPage() {
             </FilterButton>
           ))}
         </SourceFilters>
+        <SortSelect
+          aria-label="Ordenar canciones por"
+          value={sortBy}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (isLibraryTrackSort(value)) {
+              setSortBy(value);
+            }
+          }}
+        >
+          <option value="title">Título (A-Z)</option>
+          <option value="artist">Artista (A-Z)</option>
+          <option value="addedAt">Fecha agregada (más recientes)</option>
+        </SortSelect>
         <SearchBox>
           <Search size={17} aria-hidden="true" />
           <SearchInput
@@ -720,12 +777,14 @@ export function LibraryPage() {
             )}
           </SectionHeading>
           {!isSpotifyInitialized || isSpotifyInitializing ? (
-            <Notice>Consultando tus colecciones de Spotify…</Notice>
+            <Notice role="status" aria-live="polite">
+              Consultando tus colecciones de Spotify…
+            </Notice>
           ) : !spotifyConnected ? (
             <EmptyState>
               <div>
                 <strong>Conecta Spotify para ver tus colecciones</strong>
-                <p>Las playlists, álbumes y artistas guardados aparecerán aquí.</p>
+                <p>Las canciones, playlists, álbumes y artistas guardados aparecerán aquí.</p>
                 <ActionLink type="button" onClick={() => navigate('/spotify')}>
                   Conectar Spotify
                 </ActionLink>
@@ -772,10 +831,11 @@ export function LibraryPage() {
                 <LoadMoreButton
                   type="button"
                   disabled={isLoadingMoreSavedTracks}
+                  aria-busy={isLoadingMoreSavedTracks}
                   onClick={() => void loadMoreSavedTracks()}
                 >
                   {isLoadingMoreSavedTracks
-                    ? 'Cargando…'
+                    ? <><LoaderCircle size={15} aria-hidden="true" /> Cargando canciones…</>
                     : `Cargar más canciones (${Math.max(0, savedTracksTotal - savedTracks.length)} restantes)`}
                 </LoadMoreButton>
               )}

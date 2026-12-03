@@ -120,6 +120,7 @@ beforeEach(() => {
   usePlaybackSourceStore.setState({ activeSource: 'spotify' });
   useSpotifyStore.setState({
     playbackState: playingState,
+    deviceId: 'device-id',
     playbackQueue: [],
     playbackQueueIndex: 0,
     playbackQueueWindowEnd: 0,
@@ -144,6 +145,14 @@ afterEach(() => {
 });
 
 describe('PlayerBar Spotify progress', () => {
+  it('shows the active Spotify source and browser device', () => {
+    render(<PlayerBar />);
+
+    expect(screen.getByLabelText(
+      'Fuente activa: Spotify · ARKLONE MUSIC (este navegador)',
+    )).toBeTruthy();
+  });
+
   it('polls the SDK and advances using its current position', async () => {
     render(<PlayerBar />);
 

@@ -155,6 +155,7 @@ describe('Spotify playback queue behavior', () => {
 
     expect(useSpotifyStore.getState().savedTracksTotal).toBe(47);
     expect(useSpotifyStore.getState().savedTracks).toEqual([track]);
+    expect(useSpotifyStore.getState().savedTrackAddedAt[track.uri]).toBe('2026-01-01T00:00:00Z');
   });
 
   it('updates the complete saved-track total when favoriting and unfavoriting', async () => {
@@ -167,10 +168,99 @@ describe('Spotify playback queue behavior', () => {
     await useSpotifyStore.getState().toggleFavorite(track.uri, track);
     expect(saveLibraryItem).toHaveBeenCalledWith(track.uri);
     expect(useSpotifyStore.getState().savedTracksTotal).toBe(8);
+    expect(useSpotifyStore.getState().savedTrackAddedAt[track.uri]).toBeTruthy();
 
     await useSpotifyStore.getState().toggleFavorite(track.uri, track);
     expect(removeLibraryItem).toHaveBeenCalledWith(track.uri);
     expect(useSpotifyStore.getState().savedTracksTotal).toBe(7);
+    expect(useSpotifyStore.getState().savedTrackAddedAt[track.uri]).toBeUndefined();
+  });
+
+  it('adds a track after the active queue without interrupting playback', async () => {
+    const currentTrack = makeTrack('current');
+    const nextTrack = makeTrack('next');
+    const finalTrack = makeTrack('final');
+    await initializePlayer();
+    await useSpotifyStore.getState().playTrack(currentTrack, [currentTrack, nextTrack], 0);
+    useSpotifyStore.setState({
+      playbackState: {
+        paused: false,
+        position: 32_000,
+        duration: 180_000,
+        track_window: {
+          current_track: {
+            id: currentTrack.id,
+            name: currentTrack.name,
+            uri: currentTrack.uri,
+            artists: currentTrack.artists.map(({ name }) => ({ name })),
+            album: { images: [] },
+          },
+        },
+      },
+    });
+    const playbackRequestsBeforeAdding = vi.mocked(startSpotifyPlayback).mock.calls.length;
+
+    useSpotifyStore.getState().addTrackToPlaybackQueue(finalTrack);
+
+    expect(useSpotifyStore.getState().playbackQueue.map(({ uri }) => uri)).toEqual([
+      currentTrack.uri,
+      nextTrack.uri,
+      finalTrack.uri,
+    ]);
+    expect(useSpotifyStore.getState().playbackQueueIndex).toBe(0);
+    expect(vi.mocked(startSpotifyPlayback).mock.calls).toHaveLength(playbackRequestsBeforeAdding);
+
+    useSpotifyStore.setState({
+      playbackQueueIndex: 1,
+      playbackState: {
+        paused: false,
+        position: 50_000,
+        duration: 180_000,
+        track_window: {
+          current_track: {
+            id: nextTrack.id,
+            name: nextTrack.name,
+            uri: nextTrack.uri,
+            artists: nextTrack.artists.map(({ name }) => ({ name })),
+            album: { images: [] },
+          },
+        },
+      },
+    });
+    await useSpotifyStore.getState().playNext();
+
+    expect(vi.mocked(startSpotifyPlayback)).toHaveBeenLastCalledWith(
+      [finalTrack.uri],
+      'device-id',
+      0,
+    );
+    expect(useSpotifyStore.getState().playbackQueueIndex).toBe(2);
+  });
+
+  it('does not add duplicate tracks to the active queue', () => {
+    const queuedTrack = makeTrack('queued');
+    usePlaybackSourceStore.setState({ activeSource: 'spotify' });
+    useSpotifyStore.setState({
+      playbackQueue: [queuedTrack],
+      playbackState: {
+        paused: false,
+        position: 1000,
+        duration: 180_000,
+        track_window: {
+          current_track: {
+            id: queuedTrack.id,
+            name: queuedTrack.name,
+            uri: queuedTrack.uri,
+            artists: queuedTrack.artists.map(({ name }) => ({ name })),
+            album: { images: [] },
+          },
+        },
+      },
+    });
+
+    useSpotifyStore.getState().addTrackToPlaybackQueue(queuedTrack);
+
+    expect(useSpotifyStore.getState().playbackQueue).toEqual([queuedTrack]);
   });
 
   it('loads more search tracks and appends the next page without duplicates', async () => {
