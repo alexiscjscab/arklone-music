@@ -40,7 +40,8 @@ Reproductor web para escuchar música local y explorar/reproducir contenido de S
 - Favoritos de canciones, álbumes, artistas y playlists, sincronizados con la biblioteca de Spotify.
 - Opción para agregar canciones al final de la cola activa de Spotify sin interrumpir la reproducción.
 - Creación de playlists privadas y agregado de canciones desde los resultados o el detalle de un álbum.
-- Cola completa de reproducción con canciones anteriores y siguientes, reordenable manualmente.
+- Cola completa de reproducción con canciones anteriores y siguientes; permite reordenar y quitar canciones pendientes.
+- Letras sincronizadas con la canción en reproducción cuando están disponibles en LRCLIB.
 - Indicador de fuente de audio y dispositivo activo en el reproductor.
 - Visualización de errores de autenticación, permisos, conectividad y reproducción.
 
@@ -273,6 +274,7 @@ ARKLONE MUSIC es una SPA estática; para esta versión no necesita backend.
 
 - **Biblioteca local:** archivos y playlists se guardan en IndexedDB para el origen del sitio. No se suben a un backend ni se sincronizan entre dispositivos. Borrar los datos del sitio puede eliminarlos.
 - **Sesión Spotify:** el access token permanece en memoria y el refresh token en `localStorage` de este navegador. La sesión se restaura al recargar la aplicación y se borra al desconectar.
+- **Letras:** al abrirlas, se consulta LRCLIB usando título, artista, álbum y duración de la canción. La búsqueda es bajo demanda, no comparte credenciales de Spotify y sus resultados solo se mantienen en memoria durante la sesión.
 - **Reproducción Spotify:** depende de Premium, la región, el catálogo, los permisos OAuth y la disponibilidad del SDK.
 - **Formatos locales:** la reproducción final depende de los formatos que soporte el navegador. La lectura de metadatos puede no estar disponible para todos los archivos.
 - **Visualizador:** la fuente local utiliza análisis Web Audio cuando está soportado; Spotify muestra una animación visual sin acceso al espectro de audio del stream.

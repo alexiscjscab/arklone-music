@@ -96,6 +96,7 @@ interface SpotifyState {
   playContext: (contextUri: string, queue?: SpotifyTrack[]) => Promise<void>;
   addTrackToPlaybackQueue: (track: SpotifyTrack) => void;
   reorderPlaybackQueue: (fromIndex: number, toIndex: number) => Promise<void>;
+  removeUpcomingTrack: (index: number) => Promise<void>;
   togglePlayback: () => Promise<void>;
   playNext: () => Promise<void>;
   playPrevious: () => Promise<void>;
@@ -930,6 +931,58 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => {
       await startQueueAt(currentIndex, state.playbackState?.position ?? 0, false);
     } catch (error) {
       set({ playbackQueue: state.playbackQueue, playbackError: getUserFacingError(error) });
+      set({ isReorderingQueue: false });
+      return;
+    }
+
+    try {
+      if (shouldResumePlayback) {
+        await engine.play();
+      } else {
+        await engine.pause();
+      }
+    } catch (error) {
+      set({ playbackError: getUserFacingError(error) });
+    } finally {
+      set({ isReorderingQueue: false });
+    }
+  },
+  removeUpcomingTrack: async (index) => {
+    const state = get();
+    const currentIndex = state.playbackQueueIndex;
+    const currentTrack = state.playbackQueue[currentIndex];
+    const deviceId = state.deviceId;
+    const engine = playerEngine;
+
+    if (state.isReorderingQueue) {
+      return;
+    }
+
+    if (!currentTrack || !deviceId || !engine) {
+      set({ playbackError: 'No se pudo actualizar la cola de Spotify porque el reproductor no está disponible.' });
+      return;
+    }
+
+    if (
+      !Number.isInteger(index)
+      || index <= currentIndex
+      || index >= state.playbackQueue.length
+    ) {
+      return;
+    }
+
+    const queue = [...state.playbackQueue];
+    queue.splice(index, 1);
+    const shouldResumePlayback = state.playbackState?.paused !== true;
+    set({ playbackQueue: queue, isReorderingQueue: true, playbackError: null });
+
+    try {
+      await startQueueAt(currentIndex, state.playbackState?.position ?? 0, false);
+    } catch (error) {
+      set({
+        playbackQueue: state.playbackQueue,
+        playbackError: getUserFacingError(error),
+      });
       set({ isReorderingQueue: false });
       return;
     }

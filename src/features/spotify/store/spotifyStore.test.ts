@@ -528,4 +528,52 @@ describe('Spotify playback queue behavior', () => {
       'four',
     ]);
   });
+
+  it('removes an upcoming song and resumes the remaining queue at the same position', async () => {
+    const queue = ['one', 'two', 'three', 'four', 'five'].map(makeTrack);
+    await initializePlayer();
+    await useSpotifyStore.getState().playTrack(queue[1], queue, 1);
+    vi.mocked(startSpotifyPlayback).mockClear();
+    playerMock.play.mockClear();
+    useSpotifyStore.setState({
+      playbackState: {
+        paused: false,
+        position: 45_000,
+        duration: 180_000,
+        track_window: { current_track: null },
+      },
+    });
+
+    await useSpotifyStore.getState().removeUpcomingTrack(3);
+
+    expect(startSpotifyPlayback).toHaveBeenCalledWith(
+      [
+        'spotify:track:two',
+        'spotify:track:three',
+        'spotify:track:five',
+      ],
+      'device-id',
+      45_000,
+    );
+    expect(playerMock.play).toHaveBeenCalledOnce();
+    expect(useSpotifyStore.getState().playbackQueue.map(({ id }) => id)).toEqual([
+      'one',
+      'two',
+      'three',
+      'five',
+    ]);
+  });
+
+  it('does not remove the currently playing or a previous song from the queue', async () => {
+    const queue = ['one', 'two', 'three'].map(makeTrack);
+    await initializePlayer();
+    await useSpotifyStore.getState().playTrack(queue[1], queue, 1);
+    vi.mocked(startSpotifyPlayback).mockClear();
+
+    await useSpotifyStore.getState().removeUpcomingTrack(1);
+    await useSpotifyStore.getState().removeUpcomingTrack(0);
+
+    expect(startSpotifyPlayback).not.toHaveBeenCalled();
+    expect(useSpotifyStore.getState().playbackQueue).toEqual(queue);
+  });
 });

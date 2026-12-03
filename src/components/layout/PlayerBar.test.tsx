@@ -131,6 +131,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   usePlaybackSourceStore.setState({ activeSource: null });
   useLocalPlayerStore.setState({ volume: 0.8, setVolume: originalSetLocalVolume });
   useSpotifyStore.setState({
@@ -151,6 +152,29 @@ describe('PlayerBar Spotify progress', () => {
     expect(screen.getByLabelText(
       'Fuente activa: Spotify · ARKLONE MUSIC (este navegador)',
     )).toBeTruthy();
+  });
+
+  it('opens the lyrics panel for the active Spotify track', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      trackName: 'Canción de prueba',
+      artistName: 'Artista de prueba',
+      albumName: 'Álbum',
+      duration: 10,
+      instrumental: false,
+      plainLyrics: 'Una línea',
+      syncedLyrics: null,
+    }))));
+    render(<PlayerBar />);
+
+    const lyricsButton = screen.getByRole('button', { name: 'Ver letra de la canción' });
+    expect(lyricsButton.getAttribute('aria-expanded')).toBe('false');
+
+    await act(async () => {
+      lyricsButton.click();
+    });
+
+    expect(lyricsButton.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByLabelText('Letra de la canción')).toBeTruthy();
   });
 
   it('polls the SDK and advances using its current position', async () => {
@@ -196,11 +220,13 @@ describe('PlayerBar Spotify progress', () => {
 
   it('shows the complete queue and lets the user move upcoming tracks', async () => {
     const reorderPlaybackQueue = vi.fn(async () => {});
+    const removeUpcomingTrack = vi.fn(async () => {});
     useSpotifyStore.setState({
       playbackQueue: fullQueue,
       playbackQueueIndex: 1,
       playbackQueueWindowEnd: 4,
       reorderPlaybackQueue,
+      removeUpcomingTrack,
     });
     render(<PlayerBar />);
 
@@ -218,6 +244,12 @@ describe('PlayerBar Spotify progress', () => {
     });
 
     expect(reorderPlaybackQueue).toHaveBeenCalledWith(2, 3);
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Quitar Otra canción de la cola' }).click();
+    });
+
+    expect(removeUpcomingTrack).toHaveBeenCalledWith(3);
   });
 
   it('mutes and restores the previous volume from the speaker button', async () => {

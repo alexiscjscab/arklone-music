@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Captions,
   ChevronLeft,
   ChevronRight,
   GripVertical,
@@ -10,6 +11,7 @@ import {
   Play,
   Repeat2,
   Shuffle,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -17,6 +19,7 @@ import styled, { keyframes } from 'styled-components';
 import { usePlaybackSourceStore } from '../../core/player/playbackSourceStore';
 import { useLocalLibraryStore } from '../../features/local-library/store/localLibraryStore';
 import { useLocalPlayerStore } from '../../features/local-library/store/localPlayerStore';
+import { LyricsPanel } from '../../features/spotify/components/LyricsPanel';
 import { SpotifyFavoriteButton } from '../../features/spotify/components/SpotifyLibraryActions';
 import { useSpotifyStore } from '../../features/spotify/store/spotifyStore';
 
@@ -378,8 +381,22 @@ const QueueReorderButton = styled.button`
   }
 `;
 
+const QueueRemoveButton = styled(QueueReorderButton)`
+  color: #ff9aa8;
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    color: #ffffff;
+    background: rgba(255, 90, 110, 0.12);
+  }
+`;
+
 const QueueButton = styled(ControlButton)`
   flex: 0 0 auto;
+`;
+
+const LyricsButton = styled(QueueButton)`
+  color: #a98aff;
 `;
 
 const PlayButton = styled(ControlButton)`
@@ -526,6 +543,7 @@ function formatTime(seconds: number) {
 
 export function PlayerBar() {
   const [isQueueOpen, setIsQueueOpen] = useState(false);
+  const [isLyricsOpen, setIsLyricsOpen] = useState(false);
   const lastNonZeroVolume = useRef({ local: 0.8, spotify: 0.8 });
   const activeSource = usePlaybackSourceStore((state) => state.activeSource);
   const currentTrackId = useLocalPlayerStore((state) => state.currentTrackId);
@@ -555,6 +573,7 @@ export function PlayerBar() {
   const spotifyQueueIndex = useSpotifyStore((state) => state.playbackQueueIndex);
   const isReorderingQueue = useSpotifyStore((state) => state.isReorderingQueue);
   const reorderSpotifyQueue = useSpotifyStore((state) => state.reorderPlaybackQueue);
+  const removeSpotifyQueueTrack = useSpotifyStore((state) => state.removeUpcomingTrack);
   const spotifyVolume = useSpotifyStore((state) => state.volume);
   const spotifyPlaybackError = useSpotifyStore((state) => state.playbackError);
   const toggleSpotifyPlayback = useSpotifyStore((state) => state.togglePlayback);
@@ -574,6 +593,15 @@ export function PlayerBar() {
     ? spotifyQueue.find(({ uri }) => uri === spotifyTrack.uri)
       ?? savedSpotifyTracks.find(({ uri }) => uri === spotifyTrack.uri)
       ?? null
+    : null;
+  const lyricsTrack = isSpotify && spotifyTrack
+    ? {
+      id: spotifyTrack.uri,
+      trackName: spotifyTrack.name,
+      artistName: spotifyTrack.artists.map(({ name }) => name).join(', '),
+      albumName: favoriteTrack?.album.name,
+      durationSeconds: (spotifyPlaybackState?.duration ?? 0) / 1000,
+    }
     : null;
   const [draggedQueueIndex, setDraggedQueueIndex] = useState<number | null>(null);
   const localTrackIndex = localTracks.findIndex(({ id }) => id === currentTrackId);
@@ -621,6 +649,7 @@ export function PlayerBar() {
 
   useEffect(() => {
     if (!isSpotify) {
+      setIsLyricsOpen(false);
       return;
     }
 
@@ -811,13 +840,31 @@ export function PlayerBar() {
             </ControlButton>
           )}
         </ControlRow>
+        {isSpotify && spotifyTrack && (
+          <LyricsButton
+            type="button"
+            aria-label="Ver letra de la canción"
+            aria-expanded={isLyricsOpen}
+            aria-controls="playback-lyrics"
+            $active={isLyricsOpen}
+            onClick={() => {
+              setIsLyricsOpen((isOpen) => !isOpen);
+              setIsQueueOpen(false);
+            }}
+          >
+            <Captions size={17} aria-hidden="true" />
+          </LyricsButton>
+        )}
         <QueueButton
           type="button"
           aria-label="Cola de reproducción"
           aria-expanded={isQueueOpen}
           aria-controls="playback-queue"
           $active={isQueueOpen}
-          onClick={() => setIsQueueOpen((isOpen) => !isOpen)}
+          onClick={() => {
+            setIsQueueOpen((isOpen) => !isOpen);
+            setIsLyricsOpen(false);
+          }}
         >
           <ListMusic size={17} />
         </QueueButton>
@@ -921,6 +968,14 @@ export function PlayerBar() {
                         >
                           <ArrowDown size={15} />
                         </QueueReorderButton>
+                        <QueueRemoveButton
+                          type="button"
+                          aria-label={`Quitar ${track.name} de la cola`}
+                          disabled={isReorderingQueue}
+                          onClick={() => void removeSpotifyQueueTrack(index)}
+                        >
+                          <Trash2 size={15} />
+                        </QueueRemoveButton>
                       </>
                     )}
                   </QueueTrack>
@@ -969,6 +1024,14 @@ export function PlayerBar() {
             </>
           )}
         </QueuePanel>
+      )}
+      {isSpotify && (
+        <LyricsPanel
+          isOpen={isLyricsOpen}
+          track={lyricsTrack}
+          currentTime={currentTime}
+          onClose={() => setIsLyricsOpen(false)}
+        />
       )}
     </Bar>
   );
