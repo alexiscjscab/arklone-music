@@ -3,12 +3,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
+import { PwaInstallProvider } from '../features/pwa/PwaInstallContext';
 import { SettingsPage } from './SettingsPage';
 
 function renderSettingsPage() {
   return render(
     <MemoryRouter>
-      <SettingsPage />
+      <PwaInstallProvider>
+        <SettingsPage />
+      </PwaInstallProvider>
     </MemoryRouter>,
   );
 }

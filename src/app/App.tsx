@@ -9,34 +9,34 @@ import { DashboardPage } from '../pages/DashboardPage';
 import { PlaylistsPage } from '../pages/PlaylistsPage';
 import { SectionPage } from '../pages/SectionPage';
 import { SpotifyPage } from '../pages/SpotifyPage';
+import { PwaInstallProvider } from '../features/pwa/PwaInstallContext';
 
 export default function App() {
   return (
     <BrowserRouter>
-      <AppShell>
-        <Routes>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/library" element={<LibraryPage />} />
-          <Route path="/playlists" element={<PlaylistsPage />} />
-          <Route path="/playlists/:playlistId" element={<PlaylistDetailPage />} />
-          <Route
-            path="/local"
-            element={<LocalLibraryPage />}
-          />
-          <Route path="/spotify" element={<SpotifyPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route
-            path="*"
-            element={
-              <SectionPage
-                title="Página no encontrada"
-                description="La ruta solicitada no existe."
-                icon={Library}
-              />
-            }
-          />
-        </Routes>
-      </AppShell>
+      <PwaInstallProvider>
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/library" element={<LibraryPage />} />
+            <Route path="/playlists" element={<PlaylistsPage />} />
+            <Route path="/playlists/:playlistId" element={<PlaylistDetailPage />} />
+            <Route path="/local" element={<LocalLibraryPage />} />
+            <Route path="/spotify" element={<SpotifyPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route
+              path="*"
+              element={
+                <SectionPage
+                  title="Página no encontrada"
+                  description="La ruta solicitada no existe."
+                  icon={Library}
+                />
+              }
+            />
+          </Routes>
+        </AppShell>
+      </PwaInstallProvider>
     </BrowserRouter>
   );
 }

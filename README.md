@@ -53,6 +53,7 @@ El acceso a las funciones de Spotify depende de los permisos y las condiciones v
 - Biblioteca unificada con filtros por fuente.
 - Reproductor persistente entre rutas.
 - Interfaz responsive con tema oscuro Cyber Future.
+- PWA instalable en la pantalla de inicio, con interfaz disponible sin conexión; los datos de Spotify no se cachean.
 - Pantalla de configuración que informa el estado de las fuentes y el almacenamiento local.
 
 ## Arquitectura
@@ -182,6 +183,12 @@ sequenceDiagram
 
 El `state` se comprueba al regresar del proveedor y los parámetros del callback se eliminan de la URL. El token de acceso vive en memoria; el refresh token se conserva en `localStorage` para restaurar la sesión tras recargar y se borra al desconectar. Si se agregan permisos nuevos, la cuenta debe volver a autorizar la aplicación.
 
+### Instalar en el celular
+
+La aplicación es una PWA y necesita servirse por HTTPS (Vercel ya lo proporciona). En Android, abre el sitio en Chrome y usa **Instalar aplicación** desde Configuración para iniciar la instalación; la opción también está disponible en la página Configuración de ARKLONE cuando el navegador la ofrece. En iPhone o iPad, abre el sitio en Safari, toca **Compartir** y selecciona **Agregar a pantalla de inicio**.
+
+La PWA guarda únicamente los archivos de la interfaz para poder abrirla sin conexión. La reproducción, la autenticación y el contenido de Spotify siguen necesitando conexión y las capacidades del navegador; instalarla no convierte el reproductor web en un reproductor nativo.
+
 ## Estructura del proyecto
 
 ```text
@@ -278,6 +285,7 @@ ARKLONE MUSIC es una SPA estática; para esta versión no necesita backend.
 - **Reproducción Spotify:** depende de Premium, la región, el catálogo, los permisos OAuth y la disponibilidad del SDK.
 - **Formatos locales:** la reproducción final depende de los formatos que soporte el navegador. La lectura de metadatos puede no estar disponible para todos los archivos.
 - **Visualizador:** la fuente local utiliza análisis Web Audio cuando está soportado; Spotify muestra una animación visual sin acceso al espectro de audio del stream.
+- **PWA:** el service worker cachea el shell y los recursos estáticos compilados; no cachea solicitudes ni respuestas de Spotify.
 - **Sin backend:** no existen cuentas propias de ARKLONE, sincronización remota ni almacenamiento en la nube.
 - **Sin historial persistente:** el Dashboard muestra la reproducción actual; no registra un historial de canciones escuchadas.
 
