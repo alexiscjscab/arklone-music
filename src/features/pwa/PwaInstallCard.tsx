@@ -24,7 +24,7 @@ export function PwaInstallCard() {
     <Card aria-labelledby="pwa-install-title">
       <CardTitle>
         <Smartphone size={19} aria-hidden="true" />
-        <h2 id="pwa-install-title">ARKLONE en tu celular</h2>
+        <h2 id="pwa-install-title">ARKLONE en tu celular/pc</h2>
       </CardTitle>
       <p>Agrega la aplicación a tu pantalla de inicio para abrirla como una app.</p>
 
