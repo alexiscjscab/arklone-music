@@ -3,6 +3,7 @@ import { usePlaybackSourceStore } from '../core/player/playbackSourceStore';
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useLocalPlayerStore } from '../features/local-library/store/localPlayerStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
+import { PwaInstallCard } from '../features/pwa/PwaInstallCard';
 import {
   Page,
   Welcome,
@@ -49,6 +50,8 @@ export function DashboardPage() {
           <Heading>{getGreeting()}</Heading>
         </div>
       </Welcome>
+
+      <PwaInstallCard />
 
       <SourceGrid>
         <SourceCard to="/library">
