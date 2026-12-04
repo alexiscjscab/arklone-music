@@ -4,7 +4,6 @@ import {
   ListMusic,
   Music2,
   Settings,
-  SlidersHorizontal,
   Wifi,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
@@ -66,16 +65,14 @@ const Brand = styled(NavLink)`
   }
 `;
 
-const BrandMark = styled.span`
+const BrandMark = styled.img`
   width: 34px;
   height: 34px;
-  display: grid;
   flex: 0 0 auto;
-  place-items: center;
   border: 1px solid rgba(139, 92, 246, 0.42);
   border-radius: 10px;
-  color: #a98aff;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.19), rgba(50, 200, 220, 0.07));
+  object-fit: cover;
+  background: #090a12;
   box-shadow: 0 0 24px rgba(139, 92, 246, 0.12);
 `;
 
@@ -151,7 +148,7 @@ export function Sidebar() {
   return (
     <Aside aria-label="Navegación principal">
       <Brand to="/" aria-label="ARKLONE MUSIC, inicio">
-        <BrandMark><SlidersHorizontal size={17} /></BrandMark>
+        <BrandMark src="/pwa-512x512.png" alt="" aria-hidden="true" />
         <BrandName>ARKLONE</BrandName>
       </Brand>
       <Nav>

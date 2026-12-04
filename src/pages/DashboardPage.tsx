@@ -9,6 +9,7 @@ import {
   Welcome,
   Eyebrow,
   Heading,
+  Logo,
   SourceGrid,
   SourceCard,
   CardTop,
@@ -49,6 +50,7 @@ export function DashboardPage() {
           <Eyebrow>Biblioteca personal</Eyebrow>
           <Heading>{getGreeting()}</Heading>
         </div>
+        <Logo src="/pwa-512x512.png" alt="ARKLONE MUSIC" />
       </Welcome>
 
       <PwaInstallCard />

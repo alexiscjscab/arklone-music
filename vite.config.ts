@@ -30,7 +30,7 @@ export default defineConfig({
             type: 'image/png',
           },
           {
-            src: '/pwa-512x512.png',
+            src: '/pwa-512x512-maskable.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -39,6 +39,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{css,html,ico,js,png,svg,webmanifest}'],
+        globIgnores: ['**/arklone-music-logo.png'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),

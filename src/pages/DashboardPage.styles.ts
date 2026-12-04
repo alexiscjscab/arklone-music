@@ -11,6 +11,7 @@ export const Welcome = styled.div`
   min-height: 190px;
   display: flex;
   align-items: flex-end;
+  justify-content: space-between;
   padding: 30px;
   border: 1px solid rgba(177, 181, 216, 0.1);
   border-radius: 22px;
@@ -23,6 +24,20 @@ export const Welcome = styled.div`
   @media (max-width: 600px) {
     min-height: 160px;
     padding: 22px;
+  }
+`;
+
+export const Logo = styled.img`
+  width: 104px;
+  height: 104px;
+  flex: 0 0 auto;
+  align-self: center;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 24px rgba(139, 92, 246, 0.22));
+
+  @media (max-width: 600px) {
+    width: 76px;
+    height: 76px;
   }
 `;
 
