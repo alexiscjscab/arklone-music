@@ -15,6 +15,8 @@ import {
   getPlaylistItems,
   SpotifyApiError,
 } from '../services/spotifyApi';
+import { formatDurationMilliseconds } from '../../../lib/utils/Format';
+import { getImageUrl } from '../../../lib/utils/Img';
 import { SpotifyFavoriteButton, SpotifyTrackLibraryActions } from './SpotifyLibraryActions';
 import { useSpotifyStore } from '../store/spotifyStore';
 import type {
@@ -350,15 +352,6 @@ const AlbumCard = styled.button`
   }
 `;
 
-function getImageUrl(images: { url: string }[] | undefined) {
-  return images?.[0]?.url;
-}
-
-function formatDuration(milliseconds: number) {
-  const totalSeconds = Math.floor(milliseconds / 1000);
-  return `${Math.floor(totalSeconds / 60)}:${(totalSeconds % 60).toString().padStart(2, '0')}`;
-}
-
 function getPlayablePlaylistTracks(items: SpotifyPlaylistItem[]) {
   return items.flatMap(({ item }) => (
     item && item.type === 'track' && item.album && item.uri ? [item] : []
@@ -617,7 +610,7 @@ export function SpotifyBrowsePanel({
                 <span>
                   {track.artists.map((artist) => artist.name).join(', ')}
                   {' · '}
-                  {formatDuration(track.duration_ms)}
+                  {formatDurationMilliseconds(track.duration_ms)}
                 </span>
               </ItemText>
               <SpotifyTrackLibraryActions track={track} />

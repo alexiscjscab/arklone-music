@@ -16,7 +16,7 @@ describe('DashboardPage', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('region', { name: 'ARKLONE en tu celular' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: /ARKLONE en tu celular/ })).toBeTruthy();
     expect(screen.getByAltText('ARKLONE MUSIC')).toBeTruthy();
   });
 });

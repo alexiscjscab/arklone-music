@@ -22,6 +22,7 @@ import { useLocalPlayerStore } from '../../features/local-library/store/localPla
 import { LyricsPanel } from '../../features/spotify/components/LyricsPanel';
 import { SpotifyFavoriteButton } from '../../features/spotify/components/SpotifyLibraryActions';
 import { useSpotifyStore } from '../../features/spotify/store/spotifyStore';
+import { useMediaSession } from '../../features/pwa/useMediaSession';
 
 const Bar = styled.section`
   position: fixed;
@@ -746,6 +747,25 @@ export function PlayerBar() {
     const source = isSpotify ? 'spotify' : 'local';
     setVolume(volume === 0 ? lastNonZeroVolume.current[source] : 0);
   }
+
+  useMediaSession({
+    hasTrack,
+    title: currentTrackName,
+    artist: currentTrackArtist,
+    album: isSpotify ? favoriteTrack?.album.name : localTrack?.album ?? undefined,
+    artwork: currentTrackArtwork,
+    isPlaying,
+    position: currentTime,
+    duration,
+    onPlay: () => {
+      if (!isPlaying) togglePlayback();
+    },
+    onPause: () => {
+      if (isPlaying) togglePlayback();
+    },
+    onPrevious: playPrevious,
+    onNext: playNext,
+  });
 
   return (
     <Bar aria-label="Reproductor">

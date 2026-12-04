@@ -3,6 +3,7 @@ import { usePlaybackSourceStore } from '../core/player/playbackSourceStore';
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useLocalPlayerStore } from '../features/local-library/store/localPlayerStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
+import { getGreeting } from '../lib/utils/Date';
 import { PwaInstallCard } from '../features/pwa/PwaInstallCard';
 import {
   Page,
@@ -17,16 +18,6 @@ import {
   PlaybackCard,
   PlaybackLink,
 } from './DashboardPage.styles';
-
-function getGreeting() {
-  const hour = new Date().getHours();
-
-  if (hour < 12) {
-    return 'Buenos días';
-  }
-
-  return hour < 19 ? 'Buenas tardes' : 'Buenas noches';
-}
 
 export function DashboardPage() {
   const tracks = useLocalLibraryStore((state) => state.tracks);

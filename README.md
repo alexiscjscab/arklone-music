@@ -54,6 +54,7 @@ El acceso a las funciones de Spotify depende de los permisos y las condiciones v
 - Reproductor persistente entre rutas.
 - Interfaz responsive con tema oscuro Cyber Future.
 - PWA instalable en la pantalla de inicio, con interfaz disponible sin conexión; los datos de Spotify no se cachean.
+- Controles de reproducción y metadatos de la canción en el panel multimedia del dispositivo cuando el navegador lo soporta.
 - Pantalla de configuración que informa el estado de las fuentes y el almacenamiento local.
 
 ## Arquitectura

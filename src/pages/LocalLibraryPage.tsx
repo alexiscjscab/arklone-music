@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import { Disc3, FileAudio2, Music2, Pause, Play, Search, Trash2, Upload } from 'lucide-react';
+import { formatDurationSeconds } from '../lib/utils/Format';
+import { matchesSearch } from '../lib/utils/Search';
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useLocalPlayerStore } from '../features/local-library/store/localPlayerStore';
 import type { LocalTrack } from '../features/local-library/types';
@@ -39,25 +41,6 @@ function isSortOption(value: string): value is SortOption {
   return value === 'recent' || value === 'title' || value === 'artist' || value === 'duration';
 }
 
-function formatDuration(duration: number | null) {
-  if (duration === null) {
-    return '--:--';
-  }
-
-  const minutes = Math.floor(duration / 60);
-  const seconds = Math.floor(duration % 60).toString().padStart(2, '0');
-  return `${minutes}:${seconds}`;
-}
-
-function matchesSearch(track: LocalTrack, query: string) {
-  const searchableText = [track.title, track.artist, track.album, track.file.name]
-    .filter(Boolean)
-    .join(' ')
-    .toLocaleLowerCase();
-
-  return searchableText.includes(query.toLocaleLowerCase());
-}
-
 export function LocalLibraryPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tracks = useLocalLibraryStore((state) => state.tracks);
@@ -80,7 +63,8 @@ export function LocalLibraryPage() {
 
   const visibleTracks = useMemo(() => {
     const filteredTracks = tracks.filter((track) => (
-      matchesSearch(track, query) && (!artworkOnly || track.artwork !== null)
+      matchesSearch([track.title, track.artist, track.album, track.file.name], query)
+        && (!artworkOnly || track.artwork !== null)
     ));
 
     return filteredTracks.sort((first, second) => {
@@ -235,8 +219,8 @@ export function LocalLibraryPage() {
               <Album title={track.album || 'Álbum desconocido'}>
                 {track.album || 'Álbum desconocido'}
               </Album>
-              <Duration aria-label={`Duración ${formatDuration(track.duration)}`}>
-                {formatDuration(track.duration)}
+              <Duration aria-label={`Duración ${formatDurationSeconds(track.duration)}`}>
+                {formatDurationSeconds(track.duration)}
               </Duration>
               <PlaybackButton
                 type="button"

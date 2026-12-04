@@ -21,6 +21,8 @@ import {
   SpotifyTrackLibraryActions,
 } from '../features/spotify/components/SpotifyLibraryActions';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
+import { formatDurationMilliseconds } from '../lib/utils/Format';
+import { getImageUrl } from '../lib/utils/Img';
 import {
   Page,
   Heading,
@@ -140,15 +142,6 @@ const PLAYLIST_CREATION_HINT =
 
 const SPOTIFY_WEB_PLAYER_REQUIREMENTS =
   'El Web Playback SDK requiere Spotify Premium. En modo de desarrollo, Spotify también exige que la cuenta propietaria de la app tenga Premium y limita el acceso a cinco usuarios permitidos.';
-
-function formatDuration(milliseconds: number) {
-  const totalSeconds = Math.floor(milliseconds / 1000);
-  return `${Math.floor(totalSeconds / 60)}:${(totalSeconds % 60).toString().padStart(2, '0')}`;
-}
-
-function getImageUrl(images: { url: string }[] | undefined) {
-  return images?.[0]?.url;
-}
 
 export function SpotifyPage() {
   const [query, setQuery] = useState('');
@@ -404,7 +397,7 @@ export function SpotifyPage() {
                         </ItemImage>
                         <ItemText>
                           <strong title={track.name}>{track.name}</strong>
-                          <span>{track.artists.map((artist) => artist.name).join(', ')} · {formatDuration(track.duration_ms)}</span>
+                          <span>{track.artists.map((artist) => artist.name).join(', ')} · {formatDurationMilliseconds(track.duration_ms)}</span>
                         </ItemText>
                         <SpotifyTrackLibraryActions track={track} />
                         <PlayTrackButton

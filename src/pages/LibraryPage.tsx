@@ -18,6 +18,9 @@ import { SpotifyTrackLibraryActions } from '../features/spotify/components/Spoti
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useLocalPlayerStore } from '../features/local-library/store/localPlayerStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
+import { formatDurationSeconds, formatDurationMilliseconds } from '../lib/utils/Format';
+import { getImageUrl } from '../lib/utils/Img';
+import { matchesSearch } from '../lib/utils/Search';
 import type { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist } from '../features/spotify/types';
 import {
   sortLocalTracks,
@@ -58,23 +61,6 @@ import {
 } from './LibraryPage.styles';
 
 type SourceFilter = 'all' | 'local' | 'spotify';
-
-function getImageUrl(images: { url: string }[] | undefined) {
-  return images?.[0]?.url;
-}
-
-function formatDuration(seconds: number | null) {
-  if (seconds === null || !Number.isFinite(seconds)) {
-    return '--:--';
-  }
-
-  return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
-}
-
-function matchesQuery(values: Array<string | null | undefined>, query: string) {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  return !normalizedQuery || values.filter(Boolean).join(' ').toLocaleLowerCase().includes(normalizedQuery);
-}
 
 function isLibraryTrackSort(value: string): value is LibraryTrackSort {
   return value === 'title' || value === 'artist' || value === 'addedAt';
@@ -137,7 +123,7 @@ export function LibraryPage() {
 
   const visibleLocalTracks = useMemo(
     () => sortLocalTracks(
-      localTracks.filter((track) => matchesQuery(
+      localTracks.filter((track) => matchesSearch(
         [track.title, track.artist, track.album, track.file.name],
         query,
       )),
@@ -146,12 +132,12 @@ export function LibraryPage() {
     [localTracks, query, sortBy],
   );
   const visiblePlaylists = useMemo(
-    () => playlists.filter((playlist) => matchesQuery([playlist.name, playlist.description], query)),
+    () => playlists.filter((playlist) => matchesSearch([playlist.name, playlist.description], query)),
     [playlists, query],
   );
   const visibleSavedTracks = useMemo(
     () => sortSpotifyTracks(
-      savedTracks.filter((track) => matchesQuery([
+      savedTracks.filter((track) => matchesSearch([
         track.name,
         track.album.name,
         ...track.artists.map((artist) => artist.name),
@@ -162,14 +148,14 @@ export function LibraryPage() {
     [savedTracks, savedTrackAddedAt, query, sortBy],
   );
   const visibleAlbums = useMemo(
-    () => savedAlbums.filter((album) => matchesQuery([
+    () => savedAlbums.filter((album) => matchesSearch([
       album.name,
       ...album.artists.map((artist) => artist.name),
     ], query)),
     [savedAlbums, query],
   );
   const visibleArtists = useMemo(
-    () => followedArtists.filter((artist) => matchesQuery([artist.name, ...(artist.genres ?? [])], query)),
+    () => followedArtists.filter((artist) => matchesSearch([artist.name, ...(artist.genres ?? [])], query)),
     [followedArtists, query],
   );
 
@@ -303,7 +289,7 @@ export function LibraryPage() {
                         {track.artist} · {track.album || 'Álbum desconocido'}
                       </span>
                     </TrackText>
-                    <TrackDuration>{formatDuration(track.duration)}</TrackDuration>
+                    <TrackDuration>{formatDurationSeconds(track.duration)}</TrackDuration>
                     <IconButton
                       type="button"
                       aria-label={`${isCurrentTrackPlaying ? 'Pausar' : 'Reproducir'} ${track.title}`}
@@ -385,7 +371,7 @@ export function LibraryPage() {
                             {track.artists.map((artist) => artist.name).join(', ')} · {track.album.name}
                           </span>
                         </TrackText>
-                        <TrackDuration>{formatDuration(track.duration_ms / 1000)}</TrackDuration>
+                        <TrackDuration>{formatDurationMilliseconds(track.duration_ms)}</TrackDuration>
                         <SpotifyTrackLibraryActions track={track} />
                         <IconButton
                           type="button"
