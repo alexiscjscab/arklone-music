@@ -1,7 +1,6 @@
 import { ArrowUpRight, Database, ShieldCheck, Wifi } from 'lucide-react';
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
-import { PwaInstallCard } from '../features/pwa/PwaInstallCard';
 import {
   Page,
   Heading,
@@ -63,7 +62,6 @@ export function SettingsPage() {
           </ActionLink>
         </Card>
 
-        <PwaInstallCard />
       </Cards>
 
       <PrivacyNote>

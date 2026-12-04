@@ -185,7 +185,7 @@ El `state` se comprueba al regresar del proveedor y los parámetros del callback
 
 ### Instalar en el celular
 
-La aplicación es una PWA y necesita servirse por HTTPS (Vercel ya lo proporciona). En Android, abre el sitio en Chrome y usa **Instalar aplicación** desde Configuración para iniciar la instalación; la opción también está disponible en la página Configuración de ARKLONE cuando el navegador la ofrece. En iPhone o iPad, abre el sitio en Safari, toca **Compartir** y selecciona **Agregar a pantalla de inicio**.
+La aplicación es una PWA y necesita servirse por HTTPS (Vercel ya lo proporciona). En Android, abre el sitio en Chrome y usa **Instalar aplicación** desde Inicio para iniciar la instalación; la opción también está disponible en el menú del navegador. En iPhone o iPad, abre el sitio en Safari, toca **Compartir** y selecciona **Agregar a pantalla de inicio**.
 
 La PWA guarda únicamente los archivos de la interfaz para poder abrirla sin conexión. La reproducción, la autenticación y el contenido de Spotify siguen necesitando conexión y las capacidades del navegador; instalarla no convierte el reproductor web en un reproductor nativo.
 

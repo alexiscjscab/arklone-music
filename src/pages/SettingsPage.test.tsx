@@ -3,15 +3,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useLocalLibraryStore } from '../features/local-library/store/localLibraryStore';
 import { useSpotifyStore } from '../features/spotify/store/spotifyStore';
-import { PwaInstallProvider } from '../features/pwa/PwaInstallContext';
 import { SettingsPage } from './SettingsPage';
 
 function renderSettingsPage() {
   return render(
     <MemoryRouter>
-      <PwaInstallProvider>
-        <SettingsPage />
-      </PwaInstallProvider>
+      <SettingsPage />
     </MemoryRouter>,
   );
 }
@@ -35,6 +32,7 @@ describe('SettingsPage', () => {
     expect(screen.getByText(/no se sincronizan entre navegadores/)).toBeTruthy();
     expect(screen.getByText('Falta configurar la aplicación')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Abrir Spotify/ })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'ARKLONE en tu celular' })).toBeNull();
   });
 
   it('shows the connected Spotify profile and management link', () => {
